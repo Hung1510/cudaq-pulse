@@ -2302,6 +2302,16 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   checked, and what the library does not do for such oscillators. The
   simulator is unchanged.
 
+- **`pulse.simulate` takes a kernel's arguments by name.** A keyword that
+  names a parameter of the kernel goes to it, as `kernel.lower` takes it:
+  `pulse.simulate(rabi, qubit, amplitude=0.16)`, and an array given by name
+  sweeps as one given by position, so `pulse.simulate(chevron, qubit,
+  amplitude=a, detuning_hz=d)` names the swept parameter. The options of
+  `simulate` keep their names; a kernel parameter named like one is given by
+  position. A keyword that is neither raises `InvalidValueError` naming the
+  closest option or parameter (`shots=` asks `did you mean shots_count=?`).
+  The typed overloads accept these calls.
+
 ### Changed
 
 - **A driven range of a simulation finds its stretches of constant
