@@ -38,9 +38,9 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   measurement, and each then branches and draws its shots as its own
   simulation does; every member's result is its simulation alone, to rounding.
   The GPU backend, readout models, expectations, classical calls, coupling
-  lines, trajectory models, members whose values set a length and a register
-  of more than 4 levels without `dt_ns` (whose steps adapt to each member's
-  state) simulate the members one by one, with the same results. A call with
+  lines, trajectory models and a register of more than 4 levels without
+  `dt_ns` (whose steps adapt to each member's state) simulate the members
+  one by one, with the same results. A call with
   no swept argument returns a `SimulationResult` as before, and does no work
   for a sweep. Type checkers see the same from the argument types:
   `pulse.simulate` is overloaded on the kernel's parameters (`Kernel[P]`, for
@@ -53,6 +53,17 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   tutorials and examples that looped over a value now sweep it.
   `benchmarks/simulation/sweep_batching.py` times a sweep against a loop of
   single calls on registers of dimension 3 to 27.
+- **A sweep of a wait evolves its members together.** In a T1, Ramsey or
+  echo sweep each member's program has a length of its own, so its members
+  were simulated one by one, as slowly as a loop of calls. Now they share
+  the pulses before their first wait, take each wait by one exact
+  propagator per length, and step the pulses after it together, one
+  integrator step for all of them. A Ramsey sweep of 20 to 40 waits on two
+  transmons takes between a fifth and a third of the loop's time, and
+  every member's result is still its simulation alone, to rounding. A grid
+  of waits and amplitudes runs the same way; members whose pulses differ
+  in length do not share a step. The sweep benchmark has a wait sweep,
+  `--registers 2q-wait`.
 - **`pulse.electronics`: control hardware composed from parts.** Sequencers,
   DACs and ADCs, `Tones` banks, waveform `Memory`, a `FineDelay`, a
   `Discriminator`, a `Reference` clock and `DigitalLink`s make `Output` and
