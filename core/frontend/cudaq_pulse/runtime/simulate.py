@@ -2878,7 +2878,7 @@ def _simulate_compiled(
     target: Any,
     *,
     levels: int | dict[int, int] | None,
-    initial_state: npt.ArrayLike | None,
+    initial_state: npt.ArrayLike | _SharedStart | None,
     shots_count: int | None,
     seed: int | None,
     backend: str,
