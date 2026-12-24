@@ -29,6 +29,7 @@ import numpy as np
 import pytest
 from cudaq_pulse.controller import CouplingLine
 from cudaq_pulse.quantum_systems import Coupling, PhysicalQudit
+from cudaq_pulse.runtime import _propagate
 from cudaq_pulse.runtime import simulate as simulate_module
 from cudaq_pulse.runtime._trajectories import _TrajectoryOscillatorModel, _TrajectoryResult
 
@@ -143,9 +144,9 @@ def _together(monkeypatch):
     counts: list[int] = []
     evolve = simulate_module._evolve_members
 
-    def counted(engines, *rest):
-        evolved = evolve(engines, *rest)
-        counts.append(len(engines))
+    def counted(programs, *rest):
+        evolved = evolve(programs, *rest)
+        counts.append(sum(len(program.members) for program in programs))
         return evolved
 
     monkeypatch.setattr(simulate_module, "_evolve_members", counted)
@@ -309,10 +310,39 @@ def test_a_ramsey_sweep_of_two_qudits_steps_together_after_its_waits(monkeypatch
 def test_an_echo_sweep_steps_together_after_each_of_its_waits(monkeypatch):
     q = _qubit()
     before, after = np.linspace(20, 1000, 5), np.linspace(1000, 40, 5)
+    # More levels than a register's pulses are mapped at.
+    options = {"levels": 5, "dt_ns": 0.04}
     sizes = _pulses(monkeypatch)
-    sweep = pulse.simulate(echo, q, before, after)
+    sweep = pulse.simulate(echo, q, before, after, **options)
     assert sizes == [1, 5, 5]
-    _assert_members(sweep, [pulse.simulate(echo, q, *w) for w in zip(before, after, strict=True)])
+    alone = [pulse.simulate(echo, q, *w, **options) for w in zip(before, after, strict=True)]
+    _assert_members(sweep, alone)
+
+
+def test_a_wait_sweep_on_a_small_register_takes_its_pulses_by_their_kept_maps(monkeypatch):
+    q = _qubit()
+    waits = np.linspace(20, 1000, 5)
+    alone = [pulse.simulate(ramsey, q, w, 0.08) for w in waits]
+    built: list[int] = []
+    build = _propagate.rk4_map
+
+    def counted(*args):
+        built.append(1)
+        return build(*args)
+
+    monkeypatch.setattr(_propagate, "rk4_map", counted)
+    sizes = _pulses(monkeypatch)
+    _propagate.clear_cache()
+    sweep = pulse.simulate(ramsey, q, waits, 0.08)
+    _assert_members(sweep, alone)
+    # No member steps through a pulse: the first pulse is one map for all of
+    # them, and the second one map for each.
+    assert sizes == [1] * 6
+    assert 1 <= len(built) <= 6
+    # A second sweep finds the maps.
+    built.clear()
+    pulse.simulate(ramsey, q, waits, 0.08)
+    assert not built
 
 
 def test_a_grid_of_waits_and_amplitudes_steps_together(monkeypatch):
@@ -371,13 +401,14 @@ def test_a_swept_pulse_length_stacks_the_members_of_one_length(monkeypatch):
 
 def test_members_whose_coefficients_take_too_many_bytes_step_in_batches(monkeypatch):
     q = _qubit()
-    waits = np.linspace(20, 1000, 9)
-    alone = [pulse.simulate(echo, q, w, w) for w in waits]
-    # Room for 4 members: the 642 steps a 32 ns pulse reaches into, each of
+    waits = np.linspace(40, 1000, 9)
+    options = {"levels": 5, "dt_ns": 0.04}
+    alone = [pulse.simulate(echo, q, w, w, **options) for w in waits]
+    # Room for 4 members: the 802 steps a 32 ns pulse reaches into, each of
     # 24 bytes for each of the drive's two quadratures.
-    monkeypatch.setattr(simulate_module, "_SWEEP_BYTES", 4 * 642 * 24 * 2)
+    monkeypatch.setattr(simulate_module, "_SWEEP_BYTES", 4 * 802 * 24 * 2)
     sizes = _pulses(monkeypatch)
-    sweep = pulse.simulate(echo, q, waits, waits)
+    sweep = pulse.simulate(echo, q, waits, waits, **options)
     assert sizes == [1, 4, 4, 1, 4, 4, 1, 1, 1]
     _assert_members(sweep, alone)
 

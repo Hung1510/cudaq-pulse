@@ -58,7 +58,9 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   were simulated one by one, as slowly as a loop of calls. Now they share
   the pulses before their first wait, take each wait by one exact
   propagator per length, and step the pulses after it together, one
-  integrator step for all of them. A Ramsey sweep of 20 to 40 waits on two
+  integrator step for all of them. A register of at most 4 levels keeps
+  the propagators of its pulses from call to call, and there a sweep of
+  waits alone uses those. A Ramsey sweep of 20 to 40 waits on two
   transmons takes between a fifth and a third of the loop's time, and
   every member's result is still its simulation alone, to rounding. A grid
   of waits and amplitudes runs the same way; members whose pulses differ

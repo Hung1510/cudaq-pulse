@@ -844,8 +844,10 @@ A sweep of a wait (a T1, Ramsey or echo experiment) goes together as well,
 though each member's program then has a length of its own. Up to the first
 wait the members are in one state, which evolves once. Each wait takes one
 propagator per length, and the pulses after it step together again, at
-whatever time each member plays them. Members whose pulses differ in length
-do not share a step, so a sweep of a pulse's length gains less.
+whatever time each member plays them. A register of at most 4 levels keeps
+the propagators of its pulses from call to call, and there a sweep of waits
+alone uses those. Members whose pulses differ in length do not share a
+step, so a sweep of a pulse's length gains less.
 
 On a Linux x86-64 CI runner, a sweep of the kernel above took about a
 third of the time of a loop of ``pulse.simulate`` calls over 41
