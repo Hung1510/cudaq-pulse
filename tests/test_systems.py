@@ -129,7 +129,6 @@ def test_the_published_pulses_take_every_qudit_from_0_to_1(kernel, name, options
         assert float(result.level_population(1)) > lowest, qudit
 
 
-@pytest.mark.level0
 @pytest.mark.parametrize("name", [name for name, _, _ in CALIBRATED])
 def test_the_published_pulses_stay_within_full_scale(name):
     for qudit in pulse.quantum_system(name).qudits:
@@ -137,7 +136,6 @@ def test_the_published_pulses_stay_within_full_scale(name):
             assert 0 < qudit.get_calibration(gate).amplitude <= 1
 
 
-@pytest.mark.level0
 @pytest.mark.parametrize("name", [name for name, _, _ in CALIBRATED])
 def test_a_system_file_keeps_the_calibrations(name):
     qs = pulse.quantum_system(name)
