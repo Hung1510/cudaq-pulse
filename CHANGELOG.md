@@ -3674,6 +3674,8 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Fixed
 
+- **`replace_idle` fills the windows of a kept inner loop** when the loop
+  around it drives the qudit and has no `sync` of its own (#1186).
 - **A kept loop no longer uses a value a round took away.** A name
   deleted in a loop body (`if m: del z`), then read in the next round,
   was read kept and at the default `unroll_threshold` with the value it
