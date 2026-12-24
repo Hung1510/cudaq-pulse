@@ -71,7 +71,7 @@ if TYPE_CHECKING:
 
     import numpy.typing as npt
 
-    from .._device import Qudit, Register
+    from .._device import Qudit
     from ..kernel._kernel import CompiledKernel, Kernel
     from ..quantum_systems.models import SimulationModel
     from ._expectations import CodeState
@@ -716,9 +716,6 @@ if TYPE_CHECKING:
     # An argument that sweeps a parameter: an array, or a list or tuple of
     # numbers (runtime._sweep).
     type _Swept = npt.NDArray[Any] | Sequence[float]
-
-    # One value of a kernel argument given by name.
-    type _Value = float | complex | str | Qudit | Register | Sequence[float] | Sequence[Qudit]
 
 
 # The overloads say what a call returns from the types of its arguments: a
@@ -1532,59 +1529,6 @@ def simulate(
 ) -> SimulationResult: ...
 
 
-# Kernel arguments given by name: a keyword carries no parameter type, so a
-# call types by its values alone. One whose values are all numbers, strings,
-# qudits or lists types as one simulation, and one with any other value (an
-# array) as a sweep. A list given by name for a float sweeps at run time but
-# types as one simulation; give an array there for the two to agree.
-@overload
-def simulate(
-    program: Kernel[...] | CompiledKernel[...],
-    /,
-    *args: _Value,
-    levels: int | dict[int, int] | None = ...,
-    initial_state: npt.ArrayLike | None = ...,
-    shots_count: int | None = ...,
-    seed: int | None = ...,
-    backend: str = ...,
-    t_end: float | Time | None = ...,
-    dt_ns: float | Time | None = ...,
-    integrator: str = ...,
-    dephasing: str = ...,
-    handlers: Mapping[str, Callable[..., Any]] | None = ...,
-    readout: str | Mapping[Any, Any] = ...,
-    latency_branching: bool = ...,
-    quantum_system: Any = ...,
-    branches: BranchCoverage | str = ...,
-    iq: bool = ...,
-    **kwargs: _Value,
-) -> SimulationResult: ...
-
-
-@overload
-def simulate(
-    program: Kernel[...] | CompiledKernel[...],
-    /,
-    *args: Any,
-    levels: int | dict[int, int] | None = ...,
-    initial_state: npt.ArrayLike | None = ...,
-    shots_count: int | None = ...,
-    seed: int | None = ...,
-    backend: str = ...,
-    t_end: float | Time | None = ...,
-    dt_ns: float | Time | None = ...,
-    integrator: str = ...,
-    dephasing: str = ...,
-    handlers: Mapping[str, Callable[..., Any]] | None = ...,
-    readout: str | Mapping[Any, Any] = ...,
-    latency_branching: bool = ...,
-    quantum_system: Any = ...,
-    branches: BranchCoverage | str = ...,
-    iq: bool = ...,
-    **kwargs: Any,
-) -> SweepResult: ...
-
-
 def simulate(
     program: Kernel[...] | CompiledKernel[...] | ScheduledKernel,
     /,
@@ -1663,7 +1607,9 @@ def simulate(
         parameter named like one (``seed``, ``levels``, ...) is given by
         position. A keyword-only parameter of the kernel keeps its default.
         A keyword that is neither an option nor a parameter of the kernel
-        raises ``InvalidValueError``, naming the closest of them.
+        raises ``InvalidValueError``, naming the closest of them. The typed
+        signature takes a kernel's arguments by position only, so a call
+        that names one runs but does not type-check.
     levels:
         Levels per qudit. By default each qudit has the levels its quantum system's
         simulation model declares for it (``QuantumSystem.model``; 3 for

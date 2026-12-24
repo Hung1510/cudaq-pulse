@@ -257,10 +257,11 @@ assert_type(pulse.simulate(spread, 40.0, qubit, qubit), pulse.SimulationResult)
 assert_type(pulse.simulate(spread, amplitudes, qubit, qubit), pulse.SweepResult)
 assert_type(pulse.simulate(lowered.generic, 0.7), pulse.SimulationResult)
 assert_type(pulse.simulate(lowered.generic, amplitudes), pulse.SweepResult)
-# Kernel arguments by name: a value types as one simulation, an array as a sweep.
-assert_type(pulse.simulate(rabi, qubit, amplitude=0.16), pulse.SimulationResult)
-assert_type(pulse.simulate(rabi, qubit, amplitude=amplitudes), pulse.SweepResult)
-assert_type(pulse.simulate(chevron, qubit, 0.1, detuning_hz=2e6), pulse.SimulationResult)
+# The typed signature takes a kernel's arguments by position only, so a
+# misspelled option is an error rather than a kernel argument; naming a
+# kernel argument still runs, untyped.
+pulse.simulate(rabi, qubit, shots=100)  # type: ignore[call-overload]
+pulse.simulate(rabi, qubit, amplitude=0.16)  # type: ignore[call-overload]
 # A parameter without an annotation takes any value as one value, an array
 # included: the call is one simulation. Its type is Any, which both
 # overloads accept, so mypy answers Any (pyright takes the first overload,

@@ -2310,7 +2310,9 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   `simulate` keep their names; a kernel parameter named like one is given by
   position. A keyword that is neither raises `InvalidValueError` naming the
   closest option or parameter (`shots=` asks `did you mean shots_count=?`).
-  The typed overloads accept these calls.
+  The typed overloads take a kernel's arguments by position only, so a type
+  checker still flags a misspelled option; a call that names a kernel
+  argument runs but does not type-check.
 
 ### Changed
 
