@@ -132,6 +132,9 @@ def test_simulate_takes_the_kernel_and_its_arguments():
         ([0, 0], pulse.InvalidValueError, r"norm 0"),
         ([[2, 0], [0, 0]], pulse.InvalidValueError, r"trace.*2"),
         ([[0, 0], [0, 0]], pulse.InvalidValueError, r"trace.*0"),
+        ([[0.5, 0.2], [0.0, 0.5]], pulse.InvalidValueError, "Hermitian"),
+        ([[1.01, 0.0], [0.0, -0.01]], pulse.InvalidValueError, r"eigenvalue -0\.01;"),
+        ([[0.5, 0.51], [0.51, 0.5]], pulse.InvalidValueError, r"eigenvalue -0\.01;"),
     ],
 )
 def test_simulate_rejects_an_invalid_initial_state(initial_state, error, message):
@@ -144,11 +147,16 @@ def test_simulate_rejects_an_invalid_initial_state(initial_state, error, message
     [
         np.array([1.0, 1j]) / math.sqrt(2.0),
         np.outer(np.array([1.0, 1j]) / math.sqrt(2.0), np.array([1.0, -1j]) / math.sqrt(2.0)),
+        np.diag([0.5, 0.5]),
+        # An eigenvalue above -1e-3, as a simulation's own result can have.
+        np.diag([1.0005, -0.0005]),
     ],
 )
 def test_simulate_preserves_a_normalized_initial_state(initial_state):
     result = _run(_rabi(0.0), levels=2, initial_state=initial_state)
-    expected = np.outer(np.array([1.0, 1j]) / math.sqrt(2.0), np.array([1.0, -1j]) / math.sqrt(2.0))
+    expected = (
+        initial_state if initial_state.ndim == 2 else np.outer(initial_state, initial_state.conj())
+    )
     np.testing.assert_allclose(result.density_matrix, expected, atol=1e-12)
 
 

@@ -1300,6 +1300,9 @@ class _Lines:
     # records every slot of the lists it puts back (code may have moved
     # their items since the last one). ``sites``: from the trace's first
     # move on, where its qudits are (``_sites.Sites``), read with getattr.
+    # ``differ``: whether an if of this trace left a name or a list place on
+    # lines of different channels; a loop kept as one body then looks at
+    # its rounds (``_round_joins``).
     __slots__ = (
         "held",
         "shared",
@@ -1315,6 +1318,7 @@ class _Lines:
         "unwatched",
         "entering",
         "sites",
+        "differ",
     )
 
     if TYPE_CHECKING:
@@ -1332,12 +1336,14 @@ class _Lines:
         unwatched: bool
         entering: Any
         sites: Any
+        differ: bool
 
     def __init__(self) -> None:
         self.held: dict[tuple[Any, ...], _Held] = {}
         # Whether any channel was handed out more than once.
         self.shared = False
         self.entering = None
+        self.differ = False
         # Line acquisitions, in order: those a rolled loop body makes are
         # hoisted before the loop.
         self.log: list[tuple[str, IRValue]] = []
@@ -1736,6 +1742,7 @@ class PulseIREmitter:
         "_lines",
         "_unroll",
         "_one_arm",
+        "_round_joins",
         "_dict_items",
         "_owned",
     )
@@ -2762,16 +2769,29 @@ class PulseIREmitter:
                     elif a.vtype == b.vtype and a.vtype not in ("qref", "waveform"):
                         # Two lines, or values of no channel.
                         results.append((name, a, b))
+                        if a.vtype in LINEAR_TYPES:
+                            # Rolled loops look at their rounds (_round_joins).
+                            lines.differ = True
                     else:
                         from ._conditions import bits_chosen
 
                         if not bits_chosen(value, a, b):
-                            self._check_choosable(name, a, b, prog, index, first, value)
+                            try:
+                                self._check_choosable(name, a, b, prog, index, first, value)
+                            except CompilationError:
+                                # Refused where the name is read.
+                                from ._settled import left_by_both
+
+                                where = (prog, index, a, b, first, value)
+                                left_by_both(self, name, a, b, where, saved_locals)
+                                continue
                         chosen.append((name, a, b))
                 elif a is _MISSING or b is _MISSING:
-                    # Bound in one arm only: unbound after the if.
+                    # Bound in one arm only: unbound after the if. Why an
+                    # if in an arm left it without a value stays why.
                     try:
-                        self._one_arm[name] = (prog, index)
+                        if self._one_arm.get(name, (prog,))[0].__class__ is prog.__class__:
+                            self._one_arm[name] = (prog, index)
                     except AttributeError:
                         self._one_arm = {name: (prog, index)}
                 elif type(a) is type(b) and isinstance(a, _SCALARS) and same_number(a, b):
@@ -2788,9 +2808,7 @@ class PulseIREmitter:
                         try:
                             self._check_choosable(name, a, b, prog, index, first, value)
                         except CompilationError:
-                            if lines.entering is None:
-                                raise
-                            # An arm of this trace was left untraced.
+                            # Refused where the name is read.
                             from ._settled import left_by_both
 
                             a = left_by_both(
@@ -2859,6 +2877,7 @@ class PulseIREmitter:
                         listed.append((obj, key[1], a, b, None))
                     elif a.chan is None or a.chan is not b.chan:
                         slot_results.append((obj, key[1], a, b))
+                        lines.differ = True
                     else:
                         # Two values of one line or tone that neither its
                         # channel nor a name carries: one is an old value (from
@@ -3007,14 +3026,9 @@ class PulseIREmitter:
         where = one_arm.get(name) if one_arm else None
         if where is None:
             return _UndefinedLocalError(name)
-        prog, index = where
-        line = prog.location(index)[1]
-        return _UndefinedLocalError(
-            name,
-            f"{name!r} is assigned in only one arm of the measurement-conditioned if "
-            f"at line {line} and has no value before it, so it has no value after the "
-            "if when the other arm runs; assign it in both arms, or before the if",
-        )
+        from ._round_joins import one_arm_only
+
+        return one_arm_only(name, where)
 
     # Trace one arm until it reaches *join*; return its locals, rebound
     # slots and the contents before it of the containers it changed. Of the
@@ -3257,10 +3271,30 @@ class PulseIREmitter:
                 fixed, moved = _qudit_names(delta, saved_locals)
                 assert rebound is not None
                 crossing += moved + rebound
+                if lines.differ:
+                    # An if of this trace left a name or a list place on
+                    # lines of different channels. (By its full name: a
+                    # relative import works out the package each time it
+                    # runs.)
+                    from cudaq_pulse.kernel._round_joins import rounds_alike
+
+                    # False (and no names to trace again) when a later
+                    # round would trace otherwise.
+                    ok = rounds_alike(
+                        self, loop, delta, saved_locals, unbound, slot_changes, containers,
+                        crossing,
+                    )  # fmt: skip
                 if crossing:
                     # Traced again with them unbound, to learn whether the
                     # body reads them before rebinding them.
                     ok = False
+            elif rebound is None and lines.differ:
+                # Names an if of the body left without a value (its arms
+                # left values it cannot choose between) are traced again
+                # unbound, as the next round enters with them.
+                from cudaq_pulse.kernel._round_joins import left_apart
+
+                crossing = left_apart(self, saved_locals)
         except _NotRollableError:
             ok = False
         except _UndefinedLocalError as e:
@@ -3292,6 +3326,14 @@ class PulseIREmitter:
             self._acquired[0] = acquired
             undone = log[mark:]
             del log[mark:]
+            if lines.differ:
+                from cudaq_pulse.kernel._round_joins import as_carried
+
+                again = as_carried(self, loop, unbound, crossing)
+                if again is not None:
+                    # Too many rounds to write out: tried as one body with
+                    # the names and places carried.
+                    return self._roll(loop, prog, for_idx, exit_idx, hoisted, again)
             if hoist:
                 for fname, q in dict.fromkeys(undone):
                     self._emit_pulse_call(fname, [q])
@@ -3531,7 +3573,9 @@ class PulseIREmitter:
 
     # The locals *before* a traced loop iteration that it rebound to
     # other Python values or IR values of another type (an inner loop's
-    # variable, say), or ``None`` when it deleted one. The loop variable
+    # variable, say) or, for an IR value, left without a value (``del``, an
+    # if whose arms left values it cannot choose between); ``None`` when it
+    # deleted another. The loop variable
     # *var* is exempt: the header binds it and the body never reads it, so
     # what it held before the loop (an earlier loop's last value) is not
     # state the iterations depend on; nor is a rebound name if the body
@@ -3544,7 +3588,9 @@ class PulseIREmitter:
             if name == var:
                 continue
             if isinstance(old, IRValue):
-                new = after.get(name, old)
+                # A name the body left without a value is traced again
+                # unbound, as the next round enters with it.
+                new = after.get(name)
                 if not isinstance(new, IRValue) or new.vtype != old.vtype:
                     rebound.append(name)
                 continue

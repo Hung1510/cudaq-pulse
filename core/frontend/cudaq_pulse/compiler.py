@@ -33,6 +33,7 @@ from ._errors import (
     _count,
     _hide,
     _short_traceback,
+    pump_refusal,
 )
 from ._native import PackedValueError, PulseModuleBuilder
 from ._units import Time, _time
@@ -1348,7 +1349,13 @@ class ScheduledKernel:
             if clocks is not None and clocks.readout_latency_cycles is not None:
                 args = (*args[:3], clocks.readout_latency_cycles, args[4])
             with self._lock:
-                module = self._module.specialize(list(arguments), [], *args)
+                try:
+                    module = self._module.specialize(list(arguments), [], *args)
+                except RuntimeError as error:
+                    refused = pump_refusal(str(error))
+                    if refused is None:
+                        raise
+                    raise refused from None
             self._concrete_module = module
         return self._concrete_module
 
@@ -2413,6 +2420,11 @@ def _build(
     try:
         module.schedule(*schedule_args)
     except Exception as e:
+        # A followed change made while a pump that follows it plays, refused
+        # by name, with any values.
+        pumped = pump_refusal(str(e))
+        if pumped is not None:
+            raise pumped from None
         # A module with a waveform length a float sets is scheduled only with
         # each call's values: what its schedule without them says is not read.
         text = "" if vars(builder).get("waveform_lengths") else str(e)

@@ -399,9 +399,13 @@ def simulated(program: Any, sweep: _Sweep, **options: Any) -> SweepResult:
     """``simulate(program, *args, **options)`` of a call whose arguments
     sweep: every member's result, simulated together where ``simulate``
     can (``simulate._simulate_members``), else one by one."""
+    from ._state import _SharedStart
     from .simulate import _ORIGIN_OPTIONS, _Members, _Origin, _simulate_lowered, _UnbatchedError
 
     lowered = lowered_members(program, sweep)
+    # The start every member takes, checked once for all of them.
+    if options["initial_state"] is not None:
+        options = {**options, "initial_state": _SharedStart(options["initial_state"])}
     members = _Members(options["initial_state"], lowered)
     together = {**options, "initial_state": members}
     try:

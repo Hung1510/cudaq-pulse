@@ -58,6 +58,7 @@ from ._attributes import (
     _level_attributes,
 )
 from ._calls import CallRecord
+from ._state import _checked_state, _SharedStart
 
 # pytest leaves this module's lines out of a PulseError's traceback.
 __tracebackhide__ = _hide
@@ -1620,7 +1621,10 @@ def simulate(
     initial_state:
         A state vector or density matrix over ``lowered.qudits``, the
         qudits the program uses, with the first the least significant
-        digit (the layout of ``SimulationResult.density_matrix``). By default each qudit starts in
+        digit (the layout of ``SimulationResult.density_matrix``). A state
+        vector has norm 1; a density matrix has trace 1, is Hermitian and has
+        no eigenvalue below -1e-3 (a simulation's own result, slightly
+        negative ones included, is taken as it is). By default each qudit starts in
         its thermal mixture: its excited level holds the quantum system's
         ``thermal_population`` p, and higher levels follow the same
         Boltzmann ratio p / (1 - p) per level (``|0...0>`` when every p is
@@ -3321,7 +3325,9 @@ def _simulate_members(
     states = _evolve_members(engines, states, t_start, ends)
     results: list[SimulationResult] = []
     for member, rho, end in zip(lowered, states, ends, strict=True):
-        result = _simulate_compiled(member, target, initial_state=rho, t_start=end, **options)
+        result = _simulate_compiled(
+            member, target, initial_state=_SharedStart.made(rho), t_start=end, **options
+        )
         result.times_ns = (t_start, result.times_ns[1])
         results.append(result)
     members.results = results
@@ -3386,7 +3392,8 @@ def _evolve_members(
     out = np.array(states)
     # Whether the members start Hermitian, as density matrices are: RK4
     # then keeps them so, and a step may take a r + (a r)^+ for a r + r b
-    # (_rk4_members). An initial_state is checked for its trace only.
+    # (_rk4_members). An initial_state is Hermitian only to 1e-9
+    # (_checked_state), so this compares exactly.
     hermitian = bool(np.array_equal(out, out.conj().transpose(0, 2, 1)))
     for _, (hamiltonian, collapse), group in shapes:
         static = np.zeros((dim, dim), dtype=np.complex128)
@@ -4021,37 +4028,17 @@ def _simulate_tree(
     return result
 
 
-def _initial_state(state: npt.ArrayLike | None, dim: int) -> npt.NDArray[np.complex128]:
+def _initial_state(
+    state: npt.ArrayLike | _SharedStart | None,
+    dim: int,
+    eigh: list[tuple[npt.NDArray[np.float64], npt.NDArray[np.complex128]]] | None = None,
+) -> npt.NDArray[np.complex128]:
+    """The state a simulation of *dim* levels starts from (``_checked_state``,
+    which appends to *eigh* the decomposition it makes); a ``_Batch`` of
+    states is refused with ``_UnbatchedError``."""
     if isinstance(state, _Batch):
         raise _UnbatchedError
-    if state is None:
-        psi = np.zeros(dim, dtype=np.complex128)
-        psi[0] = 1.0
-        return psi
-    try:
-        array = np.asarray(state, dtype=np.complex128)
-    except (OverflowError, TypeError, ValueError):
-        raise InvalidTypeError(
-            "initial_state must contain values convertible to complex numbers"
-        ) from None
-    if array.shape not in ((dim,), (dim, dim)):
-        raise InvalidValueError(f"initial_state must have shape ({dim},) or ({dim}, {dim})")
-    if not np.isfinite(array).all():
-        raise InvalidValueError("initial_state must contain only finite values")
-    with np.errstate(over="ignore", invalid="ignore"):
-        if array.ndim == 1:
-            norm = float(np.linalg.norm(array))
-            if abs(norm - 1.0) > 1e-9:
-                raise InvalidValueError(
-                    f"initial_state is a state vector with norm {norm:.17g}; it must be 1"
-                )
-        else:
-            trace = np.trace(array)
-            if abs(trace - 1.0) > 1e-9:
-                raise InvalidValueError(
-                    f"initial_state is a density matrix with trace {trace}; it must be 1"
-                )
-    return array
+    return _checked_state(state, dim, eigh=eigh)
 
 
 def _thermal_state(
