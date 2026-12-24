@@ -3862,7 +3862,6 @@ def _assert_kept_is_written_out(outer, inner, drive_first):
     assert filled[0] == filled[1]
 
 
-@pytest.mark.level0
 @pytest.mark.parametrize("outer, drive_first", [(3, True), (1, True), (3, False)])
 def test_kept_nested_rounds_are_filled_as_written_out(outer, drive_first):
     _assert_kept_is_written_out(outer, 2, drive_first)
