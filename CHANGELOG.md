@@ -19,6 +19,10 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   included. `CUDAQ_PULSE_QUANTUM_SYSTEM` takes the path too, so a process the
   script starts gets the same system. A file that is missing or has problems
   is a launcher error that says so (#1179).
+- **`transmon_lattice` and `atom_array` publish `X` and `X90`.**
+  `get_calibration(pulse.gates.X)` now works on every qudit of both, in every
+  topology, so a kernel that asks for the pi pulse runs on them (#1183).
+  Their fingerprints change, since a fingerprint covers the calibrations.
 - **`pulse.simulate` sweeps: an array for a `float` parameter simulates the
   program once per value, in one call.** `pulse.simulate(rabi, qubit,
   np.linspace(0, 0.4, 41))` compiles the kernel once, binds each member's
