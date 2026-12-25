@@ -162,7 +162,8 @@ def test_the_t_state_is_a_y90_and_a_virtual_z(page):
         ("frame_update", 0),
     ]
     assert (events[1]["op"], events[1]["value"]) == ("shift_phase", turns[2])
-    # The state is returned in the frame: |+>, which the T has not moved.
+    # The state is returned rotating with the qudit's tone: |+>, which the T's
+    # phase shift has not moved.
     rho = pulse.simulate(page.kernels["t_state"], q).density_matrix
     assert rho[0, 1].real == pytest.approx(0.5, abs=0.03)
     assert rho[0, 1].imag == pytest.approx(0, abs=0.01)
