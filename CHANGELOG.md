@@ -3817,6 +3817,11 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Fixed
 
+- **Kernel calls name unexpected keywords.** A call to an operation or
+  another kernel now identifies the keyword you wrote, even when a
+  required argument is missing. For example, `drive(d, wavefrom=w)`
+  suggests `waveform`. When there is no clear match, the message lists
+  the accepted keywords (#1278).
 - **A coupling line both arms of a measured `if` fetch compiles.** Where each
   arm fetched one coupling line as its own and bound one name to it, the
   name, or a fetch of the line again, after the `if` stopped the trace with
