@@ -2641,9 +2641,22 @@ def test_the_base_job_builds_the_base_in_the_folder_it_is_given(repo, tmp_path, 
         assert record["kind"] == "native-base" and record["counts"] == {"c": [10.0, {}]}
         _tree_as_it_was(repo.root, pythonpath, fixed)
     assert built[0] == fixed / "base-tree"
-    # The folder is made only to build the base in (CI saves the base's
-    # compiler cache when it exists).
-    assert fixed.is_dir() and not any(fixed.iterdir())
+    # Once the build succeeded, the folder says so (CI saves the base's
+    # compiler cache only then), and holds nothing else.
+    assert [p.name for p in fixed.iterdir()] == [gate.BASE_BUILT]
+
+    # A build that fails leaves the folder without it.
+    def fail(source, build, python):
+        raise subprocess.CalledProcessError(1, ["cmake"])
+
+    monkeypatch.setattr(gate, "build_tree", fail)
+    failed = tmp_path / "failed"
+    why = gate.measure_base_only(
+        base, sys.executable, str(pythonpath), 2, environment, tmp_path / "out-f", failed
+    )
+    assert why.startswith("the base could not be built")
+    assert failed.is_dir() and not (failed / gate.BASE_BUILT).exists()
+    _tree_as_it_was(repo.root, pythonpath, failed)
     # A base the gate refuses to build is not built, and makes no folder.
     repo(**{"benchmarks__perf_gate__cases.py": "# changed\n"})
     refused = tmp_path / "refused"

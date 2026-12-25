@@ -98,6 +98,13 @@ runs:
         key: ccache-v1-${{ inputs.key }}-${{ github.sha }}
         restore-keys: ccache-v1-${{ inputs.key }}-
 
+    # Two restores into one folder: the second's size counters stand for
+    # both, so they are counted again.
+    - name: Count the restored caches
+      if: inputs.step == 'setup' && inputs.also != ''
+      shell: bash
+      run: ccache --cleanup > /dev/null
+
     - name: Zero the cache's counters
       if: inputs.step == 'setup'
       shell: bash

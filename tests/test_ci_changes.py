@@ -323,8 +323,9 @@ def test_the_base_is_built_at_one_path_with_a_compiler_cache_of_its_own():
     """The gate and the perf-gate-base job build a base beside the tree in
     the same folder (perf-gate.py --base-dir), so its compiler commands
     repeat from run to run: the base job keeps a cache of its own
-    (perf-gate-base, over the perf-gate job's, which it only reads), saved
-    on main when it built a base, after dropping what it did not use."""
+    (base-perf-gate, over the perf-gate job's, which it only reads), saved
+    on main when a base built, after dropping what it did not use; main
+    keeps only the newest."""
     gate = _job_text("ci.yml", "perf-gate")
     base = _job_text("ci.yml", "perf-gate-base")
     folder = "--base-dir /tmp/perf-gate-base"
@@ -333,18 +334,25 @@ def test_the_base_is_built_at_one_path_with_a_compiler_cache_of_its_own():
     assert setup.split("\n")[:4] == [
         "        with:",
         "          step: setup",
-        "          key: perf-gate-base",
+        "          key: base-perf-gate",
         "          also: perf-gate",
     ]
-    assert save.split("\n")[:5] == [
+    assert save.split("\n")[:4] == [
         "        with:",
         "          step: save",
-        "          key: perf-gate-base",
+        "          key: base-perf-gate",
         "          save: ${{ steps.base.outputs.built == 'true' }}",
-        "",
     ]
     assert "id: base\n" in base
-    assert '"built=$([ -d /tmp/perf-gate-base ] && echo true || echo false)"' in base
+    built = "/tmp/perf-gate-base/" + _perf_gate().BASE_BUILT
+    assert f'"built=$([ -f {built} ] && echo true || echo false)"' in base
+    # Main deletes its older base caches once it saved this one.
+    delete = save.split("\n      - ")[1]
+    assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in delete
+    assert "steps.base.outputs.built == 'true'" in delete
+    assert "KEEP: ccache-v1-base-perf-gate-${{ github.sha }}" in delete
+    assert 'select(.key != \\"$KEEP\\")' in delete and "gh api -X DELETE" in delete
+    assert "      actions: write\n" in base and "      actions: write\n" not in gate
     assert 'ccache --evict-older-than "$(( $(date +%s) - START + 60 ))s"' in base
     # The perf-gate job keeps its own cache as before.
     assert "          key: perf-gate\n" in gate and "also:" not in gate
@@ -355,8 +363,45 @@ def test_the_base_is_built_at_one_path_with_a_compiler_cache_of_its_own():
     assert also < own
     assert "if: inputs.step == 'setup' && inputs.also != ''" in action[also:own]
     assert "key: ccache-v1-${{ inputs.also }}-${{ github.sha }}" in action[also:own]
-    assert "inputs.also" not in action[own:]
+    # Its size counters are counted again; it is never saved.
+    count = action[own:].index("- name: Count the restored caches\n")
+    assert "ccache --cleanup" in action[own + count : own + count + 200]
+    assert "inputs.also" not in action[action.index("- name: Compiler cache statistics\n") :]
     assert action.count("actions/cache/restore@") == 2
+
+
+def _perf_gate():
+    spec = importlib.util.spec_from_file_location("perf_gate", _ROOT / "tools" / "perf-gate.py")
+    module = importlib.util.module_from_spec(spec)
+    # Its dataclasses look their module up while it loads.
+    sys.modules.setdefault("perf_gate", module)
+    spec.loader.exec_module(sys.modules["perf_gate"])
+    return sys.modules["perf_gate"]
+
+
+def test_no_compiler_cache_key_is_another_s_prefix():
+    """A leg restores the newest cache whose key starts with its own
+    (restore-keys: ccache-v1-KEY-): were one leg's key and a dash the start
+    of another's, it would restore that leg's objects and build nearly cold,
+    with no error."""
+    ci = (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    named = re.findall(r"(?m)^          (?:key|also): (.+)$", ci)
+    platforms = ("linux-x86_64", "linux-aarch64", "macos-aarch64")
+    pythons = ("3.12", "3.13", "3.14", "3.15")
+    compilers = re.findall(r"\{ compiler: ([\w.-]+),", ci)
+    assert compilers
+    keys = set()
+    for key in named:
+        if key == "${{ matrix.platform }}-py${{ matrix.python }}":
+            keys |= {f"{p}-py{v}" for p in platforms for v in pythons}
+        elif key == "linux-x86_64-${{ matrix.compiler }}":
+            keys |= {f"linux-x86_64-{c}" for c in compilers}
+        else:
+            assert "${{" not in key, key
+            keys.add(key)
+    assert {"perf-gate", "base-perf-gate", "linux-x86_64-py3.14t"} <= keys
+    clashes = [(a, b) for a in keys for b in keys if a != b and b.startswith(a + "-")]
+    assert clashes == []
 
 
 def test_a_pull_request_runs_no_macos_job():

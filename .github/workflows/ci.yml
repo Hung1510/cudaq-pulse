@@ -630,6 +630,10 @@ jobs:
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # actions: write, for main to delete its older base caches (below).
+    permissions:
+      contents: read
+      actions: write
     container:
       image: ghcr.io/nvidia/cudaq-pulse/perf-gate@sha256:ced99b381105a44c1f08fc82f8e7cba598e9e484c2f2f65668328443dcd81dfa
       options: --security-opt seccomp=unconfined
@@ -652,15 +656,16 @@ jobs:
       # The base is built at one path (--base-dir) in every run, the
       # compiler's command lines with it, so main's last base build hands
       # back every object whose sources the change's base shares (a base
-      # at a new temporary path hit 14 of 98).
+      # at a new temporary path hit 14 of 98). No key is another's prefix
+      # (restore-keys match by prefix), hence base-perf-gate.
       - uses: ./.github/actions/ccache
         with:
           step: setup
-          key: perf-gate-base
+          key: base-perf-gate
           also: perf-gate
 
       # The perf-gate job's base commit, found as there, built in the same
-      # folder as there.
+      # folder as there (where the gate builds it with its own cache).
       - name: Measure the base
         id: base
         env:
@@ -676,9 +681,9 @@ jobs:
             uv run --no-sync python tools/perf-gate.py --base-commit "$base" --base-only perf-gate/base \
               --base-dir /tmp/perf-gate-base
           fi
-          # Whether the base was built here (perf-gate.py makes the folder
-          # only to build it in), and so whether the cache has new objects.
-          echo "built=$([ -d /tmp/perf-gate-base ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # Whether the base's build succeeded here (perf-gate.py's
+          # BASE_BUILT), and so whether the cache holds a whole base.
+          echo "built=$([ -f /tmp/perf-gate-base/base-built ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       # What goes back is what this build used or made: the perf-gate job's
       # objects it did not use stay in that job's cache (ccache marks a hit
       # as used), so this one does not grow by them on every save.
@@ -691,8 +696,21 @@ jobs:
         uses: ./.github/actions/ccache
         with:
           step: save
-          key: perf-gate-base
+          key: base-perf-gate
           save: ${{ steps.base.outputs.built == 'true' }}
+      # One base cache at a time: main deletes its older ones once this one
+      # is saved, so the repository's caches do not grow by one per push.
+      - if: >-
+          !cancelled() && steps.base.outputs.built == 'true'
+          && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ccache-v1-base-perf-gate-${{ github.sha }}
+        run: |
+          caches="repos/$GITHUB_REPOSITORY/actions/caches"
+          gh api "$caches?key=ccache-v1-base-perf-gate-&ref=refs/heads/main&per_page=100" \
+            --jq ".actions_caches[] | select(.key != \"$KEEP\") | .id" |
+            while read -r id; do gh api -X DELETE "$caches/$id"; done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

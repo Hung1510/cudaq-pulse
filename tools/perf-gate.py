@@ -1873,6 +1873,9 @@ def native_base_scope(commit: str) -> str:
 # Beside the tree's built package, the name it waits under while the base's
 # stands in its place.
 ASIDE = ".perf-gate-tree"
+# In the folder a base is checked out in, the file that says its build
+# succeeded: CI saves the base's compiler cache only then.
+BASE_BUILT = "base-built"
 
 
 def stage_package(built: Path, checkout: Path, root: Path, staged: Path) -> None:
@@ -1933,6 +1936,7 @@ def measure_native_base(
             build_tree(source, build, python)
         except (OSError, subprocess.CalledProcessError) as e:
             return None, f"the base could not be built: {e}"
+        (workdir / BASE_BUILT).touch()
         if not has_symbols(build / "python"):
             return None, "the base's extension has no symbols"
         try:
@@ -2606,10 +2610,12 @@ native base comparison:
   A change to native code moves the build's layout too, and its base's
   Python sources cannot run on its build. When such a change has a
   failure the base could judge, the gate checks the base out beside the
-  tree (in a new temporary folder, or under --base-dir, which CI keeps at
-  one path so that its compiler cache hits), builds it as the job builds
-  the tree (--build, with the extension's symbols kept: the same code,
-  with names), and runs it once
+  tree (in a new temporary folder, or under --base-dir: CI's two jobs pass
+  one path, so that both build the base with the same compiler commands
+  and the perf-gate-base job's compiler cache hits from run to run),
+  builds it as the job builds the tree (--build, with the extension's
+  symbols kept: the same code, with names; then BASE_BUILT in the
+  folder), and runs it once
   under Callgrind (2 to 3 minutes in all) from the tree's own paths: for
   that run the base's Python sources stand in the tree's, and its built
   package in the tree's build (stage_package), so the base and the tree
@@ -2750,9 +2756,10 @@ def main() -> int:
         type=Path,
         metavar="DIR",
         help="check the base out and build it in DIR/base-tree, not in a new temporary "
-        "folder, when it is built beside the tree: at the same path in every run, its "
-        "compiler commands repeat and a compiler cache hands its objects back (CI's "
-        "perf-gate-base job and the gate pass the same DIR)",
+        "folder, when it is built beside the tree (DIR/base-built once the build "
+        "succeeded): at the same path in every run, its compiler commands repeat and a "
+        "compiler cache hands its objects back (CI's perf-gate-base job and the gate "
+        "pass the same DIR; only the base job keeps that cache)",
     )
     parser.add_argument(
         "--fetch-base",
