@@ -333,6 +333,17 @@ class Register(Sequence[Qudit]):
                 raise InvalidTypeError(
                     f"a Register holds Qudit handles; item {position} is {type(qudit).__name__}"
                 )
+            first, other = qudits[0].quantum_system, qudit.quantum_system
+            if other is not first:
+                got = f"qudits of {first.name} and {other.name}"
+                if other.name == first.name:
+                    got = f"qudits of two separate quantum systems, both named {other.name!r}"
+                if other == first:
+                    got += (
+                        ", with the same definition, as two pulse.quantum_system() calls"
+                        " make; pass handles of one quantum system"
+                    )
+                raise InvalidValueError(f"a Register holds qudits of one quantum system; got {got}")
         self._qudits = qudits
 
     def __len__(self) -> int:
