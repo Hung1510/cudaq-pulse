@@ -1094,7 +1094,9 @@ def _sample_envelope(
                 code="invalid_waveform",
             )
         try:
-            number: complex = value.__float__()
+            number: complex = (
+                complex(value) if isinstance(value, numbers.Complex) else value.__float__()
+            )
         except (AttributeError, TypeError, ValueError):
             from ._emit_errors import envelope_number
 

@@ -133,6 +133,10 @@ def _complex_envelope(t):
     return 0.01j
 
 
+def _numpy_complex_envelope(t):
+    return 0.1 * np.exp(1j * np.pi * t / 40)
+
+
 def _symbol_envelope(t):
     return "high"
 
@@ -147,6 +151,7 @@ def _infinite_envelope(t):
         ("calibrated_envelope", "got the name 'calibrated_envelope'; pass a callable"),
         (3.0, "argument 2 must be a callable"),
         (_complex_envelope, "complex envelopes are not supported yet"),
+        (_numpy_complex_envelope, "complex envelopes are not supported yet"),
         (_symbol_envelope, "not a number"),
         (_infinite_envelope, "returned inf at t=0.5"),
     ],

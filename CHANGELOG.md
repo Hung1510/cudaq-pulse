@@ -3817,6 +3817,14 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Fixed
 
+- **`custom()` refuses a NumPy complex envelope instead of dropping its
+  imaginary part.** An envelope that returned a `numpy.complex128`, such as
+  `0.1 * np.exp(1j * ...)`, was read through its `__float__`, so the
+  imaginary part was discarded with only NumPy's `ComplexWarning` and the
+  program compiled with a real envelope the writer did not ask for. It now
+  raises the same "complex envelopes are not supported yet" error as a
+  Python `complex`.
+
 - **A tone first taken in an arm of a measured if keeps its changes after
   the if.** A coupling line's tone (`c.tone`) or a drive line's tone of
   another transition (`d.tones[(1, 2)]`) that a kernel first took inside
