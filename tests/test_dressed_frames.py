@@ -263,12 +263,13 @@ def test_a_variant_plays_dressed_tones_whatever_it_is_first_asked():
 
 def test_a_dressed_system_keeps_the_fingerprint_it_had():
     # The default adds nothing to the fingerprint (the shipped system's
-    # changed once since, when its readouts took a confusion matrix).
+    # changed once since, when its readouts took a confusion matrix;
+    # the lattice's when it came to publish X and X90).
     assert pulse.quantum_system("transmon_surface17").fingerprint == (
         "27b8d67383fb02d91563be0399c358f9"
     )
     assert pulse.quantum_system("transmon_lattice:4").fingerprint == (
-        "c3f8edd5695e3391f1501b05425e3313"
+        "c003426959a49da64cd762047cbdd3ad"
     )
 
 
