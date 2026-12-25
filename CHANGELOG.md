@@ -3817,6 +3817,10 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Fixed
 
+- **Example 13 centres each Uhrig pulse on its time t_j.** Each pulse of
+  `uhrig_dd` ended at t_j, so every centre was half a pulse early and the
+  sequence was not symmetric about its middle.
+
 - **`pulse.load` refuses a module nested too deep instead of crashing.**
   Text nested 5,000 levels deep ended the process with a segmentation
   fault, since MLIR's parser recurses once per level, and so did a type
