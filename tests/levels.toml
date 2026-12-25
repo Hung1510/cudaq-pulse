@@ -140,9 +140,6 @@
 "tests/runtime/test_sweeps.py::test_an_amplitude_sweep_is_a_loop_of_simulations" = "a sweep's members are the simulations of their values, stacked"
 "tests/runtime/test_sweeps.py::test_a_grid_of_two_parameters_broadcasts_as_numpy_does" = "swept arguments broadcast as NumPy's do"
 "tests/runtime/test_sweeps.py::test_a_call_without_a_sweep_loads_nothing_of_it" = "a call without a sweep is the call it was"
-"tests/runtime/test_sweeps.py::test_arguments_by_name_simulate_as_by_position" = "a kernel argument given by name is the positional call"
-"tests/runtime/test_sweeps.py::test_a_keyword_that_is_neither_an_option_nor_a_parameter_is_refused" = "an unknown keyword names the option and the parameter it is not"
-"tests/runtime/test_sweeps.py::test_a_parameter_named_like_an_option_is_given_by_position" = "an option's name stays the option's"
 
 [level1.tests]
 "tests/runtime/test_simulate.py::test_levels_that_are_not_ints_are_refused" = "the other refused kinds of levels"
