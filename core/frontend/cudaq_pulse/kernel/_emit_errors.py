@@ -242,12 +242,17 @@ def arity_error(
 
 
 def bind_error(
-    fn: Any, signature: inspect.Signature, positional: int, kwargs: dict[str, Any], error: TypeError
+    hit: tuple[Any, inspect.Signature],
+    args: list[Any],
+    kwargs: dict[str, Any],
+    error: TypeError,
 ) -> CompilationError:
-    """Name the first unknown keyword even when Python reports a missing argument first."""
+    """Name the first unknown keyword even when Python reports a missing argument
+    first. *hit* is the callee and its signature."""
+    fn, signature = hit
     name = getattr(fn, "__name__", fn)
     if kwargs:
-        unknown = unexpected_keyword(name, signature, positional, kwargs)
+        unknown = unexpected_keyword(name, signature, len(args), kwargs)
         if unknown is not None:
             return unknown
     return CompilationError(f"{name}: {error}", code="wrong_argument")
