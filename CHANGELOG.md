@@ -2498,6 +2498,11 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   once, and the buffer for the changes to each link's request order is
   reused from round to round instead of made anew. Schedules are
   unchanged.
+- **Example 30 asserts the differences between its control systems.** A
+  reset with 400 ns of feedback is 300 ns longer than one with 100 ns and
+  leaves less population in 0, a controller per feedline gives the row of
+  one controller, the idle error grows with the round, and the refusal
+  without a reference clock names `reference_clock_ghz` (#1297).
 - **A line first fetched in an arm of an if and fetched again after the
   if is fetched before the if.** `get_drive_line`, `get_readout_line`,
   `get_coupling_line`, `get_move_line`, a named line, or a `call` that
@@ -3823,6 +3828,12 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   Invalid JSON in `.toml`, `.yaml` and `.yml` files now includes
   a reminder that quantum system files must contain JSON (#1162).
 
+- **A classical function's `submit()` takes `pulse.Bits` as the list it is.**
+  `decode.submit(pulse.Bits([m]))` was refused with "pass a list" where the
+  parameter is `pulse.Bits` or another list of no stated length, though one
+  of a stated length took it. A list or tuple of any subclass now compiles
+  as the plain list does, and the error for a value that is no list names a
+  measurement as "measurement", not by the tracer's name (#1267).
 - **A coupling line both arms of a measured `if` fetch compiles.** Where each
   arm fetched one coupling line as its own and bound one name to it, the
   name, or a fetch of the line again, after the `if` stopped the trace with
