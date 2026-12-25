@@ -213,6 +213,8 @@ _CI = {
     "test-free-threaded": "python == 'true'",
     "old-compilers": "native == 'true'",
     "test-docs": "docs == 'true'",
+    "export-v2-equivalence-build": "docs == 'true'",
+    "export-v2-equivalence": "docs == 'true'",
 }
 
 
@@ -267,8 +269,21 @@ def test_each_test_job_runs_every_part_of_its_leg_once(job):
     # go to an artifact of its own.
     ci = (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert ci.count("format('{0}/{1}', matrix.shard, env.SHARDS)") == 2
-    assert ci.count('--shard="$SHARD"') == 2
+    assert ci.count('--shard="$SHARD"') == 3
     assert ci.count("-${{ matrix.shard || 1 }}\n") == 2
+
+
+def test_export_equivalence_runs_every_cpu_shard():
+    text = _job_text("ci.yml", "export-v2-equivalence")
+    shards = re.search(r"(?m)^        shard: (\[.*\])$", text).group(1)
+    assert json.loads(shards) == [f"{index}/8" for index in range(1, 9)]
+    assert "needs: [changes, export-v2-equivalence-build]" in text
+    assert "--export-v2-mode=compare" in text
+    assert "-m 'not gpu' --level 3" in text
+    assert '--shard="$SHARD" --durations-log=' in text
+    assert "matrix.shard == '1/8' && steps.unpack.outcome == 'success'" in text
+    assert "failure() && steps.compare-tests.outcome == 'failure'" in text
+    assert "--last-failed --last-failed-no-failures=none" in text
 
 
 def test_the_perf_guard_is_a_part_of_its_own_on_every_leg_that_runs_it():
@@ -577,6 +592,8 @@ _ALL = (
     "build-free-threaded",
     "test-free-threaded",
     "old-compilers",
+    "export-v2-equivalence-build",
+    "export-v2-equivalence",
 )
 
 
@@ -596,9 +613,17 @@ _PYTHON_JOBS = (
     "perf-gate-base",
     "build-free-threaded",
     "test-free-threaded",
+    "export-v2-equivalence-build",
+    "export-v2-equivalence",
 )
 _NATIVE_JOBS = (*_PYTHON_JOBS, "old-compilers")
-_DOCS_JOBS = ("changes", "lint", "test-docs")
+_DOCS_JOBS = (
+    "changes",
+    "lint",
+    "test-docs",
+    "export-v2-equivalence-build",
+    "export-v2-equivalence",
+)
 
 
 @pytest.mark.parametrize(
