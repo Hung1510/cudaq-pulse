@@ -4,6 +4,7 @@
 
 import math
 import re
+import warnings
 
 import cudaq_pulse as pulse
 import numpy as np
@@ -133,6 +134,10 @@ def _complex_envelope(t):
     return 0.01j
 
 
+def _numpy_complex_envelope(t):
+    return 0.1 * np.exp(1j * np.pi * t / 40)
+
+
 def _symbol_envelope(t):
     return "high"
 
@@ -147,6 +152,7 @@ def _infinite_envelope(t):
         ("calibrated_envelope", "got the name 'calibrated_envelope'; pass a callable"),
         (3.0, "argument 2 must be a callable"),
         (_complex_envelope, "complex envelopes are not supported yet"),
+        (_numpy_complex_envelope, "complex envelopes are not supported yet"),
         (_symbol_envelope, "not a number"),
         (_infinite_envelope, "returned inf at t=0.5"),
     ],
@@ -159,6 +165,36 @@ def test_an_unusable_envelope_is_rejected_while_tracing(qudit, envelope, message
 
     with pytest.raises(CompilationError, match=re.escape(message)):
         bad.lower(qudit)
+
+
+def test_a_numpy_complex_envelope_is_rejected_without_a_complex_warning(qudit):
+    @pulse.kernel
+    def bad(q):
+        line = get_drive_line(q)
+        drive(line, custom(8, _numpy_complex_envelope))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", np.exceptions.ComplexWarning)
+        with pytest.raises(
+            CompilationError, match=r"at t=0\.5; complex envelopes are not supported yet"
+        ):
+            bad.lower(qudit)
+
+
+@pytest.mark.parametrize(
+    "envelope",
+    [lambda t: np.float64(0.01), lambda t: np.complex128(0.01 + 0j)],
+    ids=["float64", "complex128-real"],
+)
+def test_a_real_numpy_envelope_compiles(qudit, envelope):
+    @pulse.kernel
+    def good(q):
+        line = get_drive_line(q)
+        drive(line, custom(8, envelope))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", np.exceptions.ComplexWarning)
+        good.lower(qudit)
 
 
 @pytest.mark.parametrize(

@@ -1093,9 +1093,11 @@ def _sample_envelope(
                 "wf_scale(custom(duration, f), amplitude)",
                 code="invalid_waveform",
             )
-        try:
+        # Only a float is read here; anything else, a NumPy complex included,
+        # goes through complex() in envelope_number, so no imaginary part is lost.
+        if isinstance(value, float):
             number: complex = value.__float__()
-        except (AttributeError, TypeError, ValueError):
+        else:
             from ._emit_errors import envelope_number
 
             number = envelope_number(value, t * scale)
