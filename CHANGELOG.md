@@ -2426,6 +2426,18 @@ and a release folds those files into the top section, the next release's
   keep the default step, and so does a `simulate` a classical handler
   calls unless it is given one itself (#969).
 
+- **`pulse.simulate` takes a kernel's arguments by name.** A keyword that
+  names a parameter of the kernel goes to it, as `kernel.lower` takes it:
+  `pulse.simulate(rabi, qubit, amplitude=0.16)`, and an array given by name
+  sweeps as one given by position, so `pulse.simulate(chevron, qubit,
+  amplitude=a, detuning_hz=d)` names the swept parameter. The options of
+  `simulate` keep their names; a kernel parameter named like one is given by
+  position. A keyword that is neither raises `InvalidValueError` naming the
+  closest option or parameter (`shots=` asks `did you mean shots_count=?`).
+  The typed overloads take a kernel's arguments by position only, so a type
+  checker still flags a misspelled option; a call that names a kernel
+  argument runs but does not type-check.
+
 ### Changed
 
 - **Example 22 asserts what it shows of runtime qudits.** Each program drives
