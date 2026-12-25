@@ -3817,6 +3817,10 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Fixed
 
+- **`pulse.Register` rejects qudits from different quantum systems.**
+  Constructing the register now raises `InvalidValueError` naming both
+  systems. Previously, a kernel could report two qudits with the same
+  index as a duplicate even though they belonged to different systems.
 - **`pulse.load` refuses a module nested too deep instead of crashing.**
   Text nested 5,000 levels deep ended the process with a segmentation
   fault, since MLIR's parser recurses once per level, and so did a type

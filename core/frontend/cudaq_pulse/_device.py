@@ -332,6 +332,11 @@ class Register(Sequence[Qudit]):
                 raise InvalidTypeError(
                     f"a Register holds Qudit handles; item {position} is {type(qudit).__name__}"
                 )
+            if qudit.quantum_system is not qudits[0].quantum_system:
+                raise InvalidValueError(
+                    "a Register holds qudits of one quantum system; "
+                    f"got qudits of {qudits[0].quantum_system.name} and {qudit.quantum_system.name}"
+                )
         self._qudits = qudits
 
     def __len__(self) -> int:

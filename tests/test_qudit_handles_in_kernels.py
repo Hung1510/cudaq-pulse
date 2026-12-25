@@ -44,8 +44,15 @@ def from_a_dict(q):
 
 
 @pytest.mark.level0
-def test_a_handle_read_from_a_global_is_that_qudit():
-    assert _program(from_a_global, Q[0]) == _program(given, Q[0], Q[2])
+def test_register_and_global_handles_identify_qudits_by_system_and_index():
+    register = pulse.Register([Q[0], Q[2]])
+    assert _program(from_a_global, Q[0]) == _program(given, *register)
+
+    # Both handles have index 1, but on different systems.
+    with pytest.raises(pulse.InvalidValueError) as info:
+        pulse.Register([Q[1], ELSEWHERE])
+    assert Q[1].quantum_system.name in str(info.value)
+    assert ELSEWHERE.quantum_system.name in str(info.value)
 
 
 def test_a_handle_read_from_a_closure_is_that_qudit():
