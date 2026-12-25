@@ -258,13 +258,105 @@ def test_each_test_job_runs_every_part_of_its_leg_once(job):
     shards = re.search(r"(?m)^        shard: \[([\d, ]+)\]$", text).group(1)
     assert [int(part) for part in shards.split(",")] == list(range(first, count + 1))
     if first == 0:
-        assert "PART: ${{ matrix.shard == 0 && 'checks' || 'tests' }}" in text
+        assert (
+            "PART: ${{ matrix.shard == 0 && 'checks' || matrix.shard == 'guard' && 'guard'"
+            " || 'tests' }}"
+        ) in text
     # The parts' pytest runs take --shard I/SHARDS, and each part's times
     # go to an artifact of its own.
     ci = (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert ci.count("format('{0}/{1}', matrix.shard, env.SHARDS)") == 2
     assert ci.count('--shard="$SHARD"') == 2
     assert ci.count("-${{ matrix.shard || 1 }}\n") == 2
+
+
+def test_the_perf_guard_is_a_part_of_its_own_on_every_leg_that_runs_it():
+    """On a push and a manual run each leg's perf guard (scaling and memory)
+    runs beside its checks, not after them, which made the checks the
+    longest job of the run; a pull request's build job still runs it with
+    everything else (PART all). Every leg that ran it with its checks has a
+    guard part: the Linux x86-64 legs and macOS, never linux-aarch64."""
+    ci = (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    legs = ci[ci.index("    steps: &leg-steps\n") : ci.index("\n  build-macos:\n")]
+    steps = legs.split("\n      - ")
+    guard = next(
+        step for step in steps if step.startswith("name: Perf guard (scaling and memory)\n")
+    )
+    assert (
+        "if: (env.PART == 'guard' || env.PART == 'all') && matrix.platform != 'linux-aarch64'\n"
+    ) in guard
+    assert "tests/test_perf_guard.py --run-benchmarks -m scaling" in guard
+    # The part takes its leg's build as the others do.
+    fetch = [step for step in steps if "download-artifact@" in step or "Unpack the build" in step]
+    assert len(fetch) == 2
+    assert all(
+        "env.PART == 'checks' || env.PART == 'tests' || env.PART == 'guard'" in s for s in fetch
+    )
+    parts = (
+        "PART: ${{ matrix.shard == 0 && 'checks' || matrix.shard == 'guard' && 'guard'"
+        " || 'tests' }}"
+    )
+    for job, legs in (
+        ("test", [("linux-x86_64", "ubuntu-24.04", py) for py in ("3.12", "3.13", "3.14", "3.15")]),
+        ("test-macos", [("macos-aarch64", None, "3.12")]),
+    ):
+        text = _job_text("ci.yml", job)
+        assert parts in text, job
+        assert "matrix.shard == 'guard' && 'perf guard'" in text.splitlines()[1], job
+        found = re.findall(r"(?m)^          - \{ (.*shard: guard) \}$", text)
+        wanted = [
+            f"platform: {platform}, "
+            + (f"runner: {runner}, " if runner else "")
+            + f'python: "{python}", shard: guard'
+            for platform, runner, python in legs
+        ]
+        assert found == wanted, job
+        # Each guard leg is a leg of the job's matrix.
+        for platform, _, python in legs:
+            assert (
+                f"platform: [{platform}" in text or f"platform: [linux-x86_64, {platform}" in text
+            )
+            assert f'"{python}"' in re.search(r"(?m)^        python: \[(.*)\]$", text).group(1)
+
+
+def test_the_base_is_built_at_one_path_with_a_compiler_cache_of_its_own():
+    """The gate and the perf-gate-base job build a base beside the tree in
+    the same folder (perf-gate.py --base-dir), so its compiler commands
+    repeat from run to run: the base job keeps a cache of its own
+    (perf-gate-base, over the perf-gate job's, which it only reads), saved
+    on main when it built a base, after dropping what it did not use."""
+    gate = _job_text("ci.yml", "perf-gate")
+    base = _job_text("ci.yml", "perf-gate-base")
+    folder = "--base-dir /tmp/perf-gate-base"
+    assert gate.count(folder) == 1 and base.count(folder) == 1
+    setup, save = base.split("uses: ./.github/actions/ccache\n")[1:]
+    assert setup.split("\n")[:4] == [
+        "        with:",
+        "          step: setup",
+        "          key: perf-gate-base",
+        "          also: perf-gate",
+    ]
+    assert save.split("\n")[:5] == [
+        "        with:",
+        "          step: save",
+        "          key: perf-gate-base",
+        "          save: ${{ steps.base.outputs.built == 'true' }}",
+        "",
+    ]
+    assert "id: base\n" in base
+    assert '"built=$([ "$kind" = native-base ] && echo true || echo false)"' in base
+    assert 'ccache --evict-older-than "$(( $(date +%s) - START + 60 ))s"' in base
+    # The perf-gate job keeps its own cache as before.
+    assert "          key: perf-gate\n" in gate and "also:" not in gate
+    # The other leg's cache is restored beneath this leg's, and never saved.
+    action = (_ROOT / ".github" / "actions" / "ccache" / "action.yml").read_text(encoding="utf-8")
+    also = action.index("- name: Restore another leg's compiler cache\n")
+    own = action.index("- name: Restore the compiler cache\n")
+    assert also < own
+    assert "if: inputs.step == 'setup' && inputs.also != ''" in action[also:own]
+    assert "key: ccache-v1-${{ inputs.also }}-${{ github.sha }}" in action[also:own]
+    assert "inputs.also" not in action[own:]
+    assert action.count("actions/cache/restore@") == 2
 
 
 def test_a_pull_request_runs_no_macos_job():
@@ -305,7 +397,8 @@ def test_only_a_push_to_main_saves_the_compiler_cache():
     for job in ("perf-gate-base", "test-docs"):
         steps = _job_text("ci.yml", job).split("uses: ./.github/actions/ccache\n")[1:]
         assert [step.split("\n")[1].strip() for step in steps] == ["step: setup", "step: save"], job
-        assert 'save: "false"' not in steps[0] and 'save: "false"\n' in steps[1], job
+    steps = _job_text("ci.yml", "test-docs").split("uses: ./.github/actions/ccache\n")[1:]
+    assert 'save: "false"' not in steps[0] and 'save: "false"\n' in steps[1]
     for job in ("build", "build-free-threaded", "old-compilers", "perf-gate"):
         text = _job_text("ci.yml", job)
         assert "step: save\n" in text and 'save: "false"' not in text, job

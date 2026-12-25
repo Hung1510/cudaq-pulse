@@ -2013,13 +2013,14 @@ def measure_base_only(
     processes: int,
     environment: dict[str, Any],
     out: Path,
+    base_dir: Path | None = None,
 ) -> str:
     """Measures the base *commit* as this tree's gate would if a row failed
-    (base_scope: on the tree's build, or built beside it), on a runner of
-    its own while the gate measures the tree, and writes the record
-    (BASE_RECORD) and the dumps (DIR/dumps/base or native-base) into
-    *out*; or writes why it measured nothing. Returns that reason, "" when
-    the base was measured."""
+    (base_scope: on the tree's build, or built beside it, in *base_dir*
+    when given: --base-dir), on a runner of its own while the gate measures
+    the tree, and writes the record (BASE_RECORD) and the dumps
+    (DIR/dumps/base or native-base) into *out*; or writes why it measured
+    nothing. Returns that reason, "" when the base was measured."""
     sha = (_git("rev-parse", "--verify", f"{commit}^{{commit}}") or "").strip()
     record: dict[str, Any] = {
         "commit": sha,
@@ -2057,10 +2058,16 @@ def measure_base_only(
             # The tree's package makes way for the base's (measure_native_base):
             # this job does not build the tree.
             tree.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(prefix="perf-gate-") as tmp:
+            if base_dir is not None:
+                base_dir.mkdir(parents=True, exist_ok=True)
                 native, why = measure_native_base(
-                    commit, python, pythonpath, processes, Path(tmp), dumps / "native-base"
+                    commit, python, pythonpath, processes, base_dir, dumps / "native-base"
                 )
+            else:
+                with tempfile.TemporaryDirectory(prefix="perf-gate-") as tmp:
+                    native, why = measure_native_base(
+                        commit, python, pythonpath, processes, Path(tmp), dumps / "native-base"
+                    )
             if native is not None:
                 record["counts"] = {n: [c, w] for n, (c, w, _) in native.items()}
     else:
@@ -2599,8 +2606,10 @@ native base comparison:
   A change to native code moves the build's layout too, and its base's
   Python sources cannot run on its build. When such a change has a
   failure the base could judge, the gate checks the base out beside the
-  tree, builds it as the job builds the tree (--build, with the
-  extension's symbols kept: the same code, with names), and runs it once
+  tree (in a new temporary folder, or under --base-dir, which CI keeps at
+  one path so that its compiler cache hits), builds it as the job builds
+  the tree (--build, with the extension's symbols kept: the same code,
+  with names), and runs it once
   under Callgrind (2 to 3 minutes in all) from the tree's own paths: for
   that run the base's Python sources stand in the tree's, and its built
   package in the tree's build (stage_package), so the base and the tree
@@ -2737,6 +2746,15 @@ def main() -> int:
         "measuring it here if it stands for one measured here (measured_beside)",
     )
     parser.add_argument(
+        "--base-dir",
+        type=Path,
+        metavar="DIR",
+        help="check the base out and build it in DIR/base-tree, not in a new temporary "
+        "folder, when it is built beside the tree: at the same path in every run, its "
+        "compiler commands repeat and a compiler cache hands its objects back (CI's "
+        "perf-gate-base job and the gate pass the same DIR)",
+    )
+    parser.add_argument(
         "--fetch-base",
         metavar="COMMAND",
         help="a shell command that fills --base-measured's DIR, run only when a row needs its base",
@@ -2758,6 +2776,7 @@ def main() -> int:
             args.processes,
             _environment(args.python),
             args.base_only.resolve(),
+            args.base_dir.resolve() if args.base_dir else None,
         )
         print(f"base not measured: {why}" if why else "base measured")
         return 0
@@ -2915,12 +2934,16 @@ def main() -> int:
                                 }
                             else:
                                 print(beside)
+                                base_dir = workdir
+                                if args.base_dir:
+                                    base_dir = args.base_dir.resolve()
+                                    base_dir.mkdir(parents=True, exist_ok=True)
                                 native, why = measure_native_base(
                                     args.base_commit,
                                     args.python,
                                     pythonpath,
                                     args.processes,
-                                    workdir,
+                                    base_dir,
                                     dumps / "native-base",
                                 )
                             tree_calls = calls_by_run(dumps)

@@ -23,6 +23,12 @@ inputs:
     description: Whether this job saves the cache on main; "false" for a job that only reads it.
     required: false
     default: "true"
+  also:
+    description: >-
+      Another leg's key whose latest cache is restored too, beneath this leg's
+      (a job that builds what two legs build); it is never saved under it.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -75,6 +81,14 @@ runs:
           echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
         } >> "$GITHUB_ENV"
+
+    - name: Restore another leg's compiler cache
+      if: inputs.step == 'setup' && inputs.also != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.ccache
+        key: ccache-v1-${{ inputs.also }}-${{ github.sha }}
+        restore-keys: ccache-v1-${{ inputs.also }}-
 
     - name: Restore the compiler cache
       if: inputs.step == 'setup'

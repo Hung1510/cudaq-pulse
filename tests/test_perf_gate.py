@@ -2608,6 +2608,43 @@ def test_the_built_base_runs_from_the_trees_own_paths(repo, tmp_path, monkeypatc
     _tree_as_it_was(root, pythonpath, work)
 
 
+def test_the_base_job_builds_the_base_in_the_folder_it_is_given(repo, tmp_path, monkeypatch):
+    # CI's perf-gate-base job and the gate pass one --base-dir, so that the
+    # base's compiler commands, and so its compiler cache keys, repeat from
+    # run to run; without it, a new temporary folder.
+    base, pythonpath = _native_base_repo(repo, monkeypatch)
+    built = []
+    stub = gate.build_tree
+    monkeypatch.setattr(
+        gate,
+        "build_tree",
+        lambda source, build, python: (built.append(source), stub(source, build, python)),
+    )
+    monkeypatch.setattr(
+        gate,
+        "measure_instructions",
+        lambda python, env, processes, workdir, dumps: (
+            {"c": gate.Measured([10.0], [12.0])},
+            [],
+            True,
+        ),
+    )
+    environment = gate._environment(sys.executable)
+    fixed = tmp_path / "fixed"
+    for base_dir in (fixed, None):
+        out = tmp_path / f"out-{base_dir is None}"
+        why = gate.measure_base_only(
+            base, sys.executable, str(pythonpath), 2, environment, out, base_dir
+        )
+        assert why == ""
+        record = json.loads((out / gate.BASE_RECORD).read_text())
+        assert record["kind"] == "native-base" and record["counts"] == {"c": [10.0, {}]}
+        _tree_as_it_was(repo.root, pythonpath, fixed)
+    assert built[0] == fixed / "base-tree"
+    assert built[1].name == "base-tree" and built[1].parent.name.startswith("perf-gate-")
+    assert not built[1].parent.exists()
+
+
 def test_a_base_that_fails_to_measure_leaves_the_tree_as_it_was(repo, tmp_path, monkeypatch):
     base, pythonpath = _native_base_repo(repo, monkeypatch)
 
