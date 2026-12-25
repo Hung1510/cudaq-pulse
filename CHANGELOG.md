@@ -2692,6 +2692,10 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   (`pulse.load`, calibration definitions of a system file) has each
   one-line sync erased as it is read, so it schedules and exports as the kernel does, with no
   sync record.
+- **Example 07 asserts that `sync` lines the drives up, and its staggered
+  readout reads out.** `examples/07_multi_qubit_sync.py` now prints and
+  checks when each drive around a `sync` plays, and `staggered_readout`,
+  which only drove, reads its two qudits out a stagger apart (#1298).
 - **Trajectories on a small coupled register take one dense product per
   step.** On a register of at most 128 levels whose mode-by-mode products
   take at least `dim * dim` multiplications per column (two modes with a
