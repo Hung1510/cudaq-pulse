@@ -509,8 +509,9 @@ class QuantumSystem:
     _spec: str | None = None
     _drift = False
     # Each qudit's dressed 0-1 frequency, in a system whose couplings move
-    # some (dressed_frequencies); else None.
-    _dressed: dict[int, float] | None = None
+    # some (dressed_frequencies); else None. Worked out with the frequencies
+    # when first read (__getattr__), so no class value stands in for it.
+    _dressed: dict[int, float] | None
     # What a kernel whose qudits are runtime parameters depends on, made by
     # the first such kernel (_programs._structure).
     _structure: str | None = None
@@ -656,8 +657,7 @@ class QuantumSystem:
         self, index: int, readout: bool
     ) -> tuple[tuple[int, int], Mapping[tuple[int, int], float]]:
         default, tones = QuantumSystem._line_tones(self, index, readout)
-        # The tone table: made first in a variant (__getattr__ finishes it).
-        self.frequencies  # noqa: B018
+        # Reading the dressed table first works it out (__getattr__).
         if self._dressed is None or readout or index < 0:
             return default, tones
         return default, _DressedTones(self._description, index, tones)
@@ -975,14 +975,15 @@ class QuantumSystem:
         if name == "physical_qudits":
             return self.__dict__["_description"].qudits
         if (
-            name in ("qudits", "fingerprint", "_identity", "frequencies")
+            name in ("qudits", "fingerprint", "_identity", "frequencies", "_dressed")
             and "layout" in self.__dict__
         ):
             if "qudits" not in self.__dict__:
                 self._finish()
-            if name == "frequencies" and name not in self.__dict__:
+            if name in ("frequencies", "_dressed") and "frequencies" not in self.__dict__:
                 self._dress()
-            return self.__dict__[name]
+            # _dressed is kept only where the couplings move a frequency.
+            return self.__dict__.get(name) if name == "_dressed" else self.__dict__[name]
         if name in {
             "couplings",
             "residual_zz",
