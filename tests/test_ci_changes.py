@@ -278,7 +278,9 @@ def test_export_equivalence_runs_every_cpu_shard():
     assert "--export-v2-mode=compare" in text
     assert "-m 'not gpu' --level 3" in text
     assert '--shard="$SHARD" --durations-log=' in text
-    assert "if: matrix.shard == '1/8'\n" in text
+    assert "matrix.shard == '1/8' && steps.unpack.outcome == 'success'" in text
+    assert "failure() && steps.compare-tests.outcome == 'failure'" in text
+    assert "--last-failed --last-failed-no-failures=none" in text
 
 
 def test_a_pull_request_runs_no_macos_job():

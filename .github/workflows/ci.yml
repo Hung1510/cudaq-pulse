@@ -1031,8 +1031,10 @@ jobs:
           name: build-export-v2-equivalence
           path: ${{ runner.temp }}/build
       - name: Unpack the build tree
+        id: unpack
         run: tar -xf "$RUNNER_TEMP/build/build.tar"
       - name: Compare every CPU test export and the packed parity corpus
+        id: compare-tests
         env:
           SHARD: ${{ matrix.shard }}
         run: >-
@@ -1040,8 +1042,28 @@ jobs:
           -m 'not gpu' --level 3 -n 2 --dist worksteal tests -q
           --shard="$SHARD" --durations-log="$RUNNER_TEMP/export-v2-durations.tsv"
       - name: Compare documentation and example script exports
-        if: matrix.shard == '1/8'
+        id: compare-scripts
+        if: ${{ !cancelled() && matrix.shard == '1/8' && steps.unpack.outcome == 'success' }}
         run: uv run --no-sync python -m tests.export_v2.scripts compare
+      # The replay captures Python reference bytes for review after a failed comparison.
+      - name: Record Python exports for failed tests
+        if: failure() && steps.compare-tests.outcome == 'failure'
+        run: >-
+          uv run --no-sync python -m pytest -p tests.export_v2.plugin --export-v2-mode=record
+          --export-v2-goldens="$RUNNER_TEMP/export-v2-reference" -m 'not gpu' --level 3
+          --last-failed --last-failed-no-failures=none -n 2 --dist worksteal tests -q
+      - name: Record Python exports for documentation and examples
+        if: failure() && steps.compare-scripts.outcome == 'failure'
+        run: >-
+          uv run --no-sync python -m tests.export_v2.scripts record
+          --goldens "$RUNNER_TEMP/export-v2-reference"
+      - if: failure() && (steps.compare-tests.outcome == 'failure' || steps.compare-scripts.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: export-v2-reference-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/export-v2-reference
+          if-no-files-found: ignore
+          retention-days: 3
 
   # A source build with GPU support and the GPU tests (gpu-tests.yml), in the
   # CUDA 12.9 development image on a GPU runner, once the GPU_RUNNERS
