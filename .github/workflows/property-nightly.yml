@@ -97,10 +97,6 @@ jobs:
       - name: Seeded controller /2 differential
         env:
           PYTHONPATH: build/dev/python
-          OMP_NUM_THREADS: "1"
-          OPENBLAS_NUM_THREADS: "1"
-          MKL_NUM_THREADS: "1"
-          OPENBLAS_CORETYPE: HASWELL
         run: >-
           uv run --no-sync python -m pytest -p tests.export_v2.plugin --export-v2-mode=compare
           --run-nightly tests/export_v2/test_generated.py -q
