@@ -3863,6 +3863,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   required argument is missing. For example, `drive(d, wavefrom=w)`
   suggests `waveform`. When there is no clear match, the message lists
   the accepted keywords (#1278).
+
 - **A classical function's `submit()` takes `pulse.Bits` as the list it is.**
   `decode.submit(pulse.Bits([m]))` was refused with "pass a list" where the
   parameter is `pulse.Bits` or another list of no stated length, though one
