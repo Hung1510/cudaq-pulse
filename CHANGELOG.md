@@ -5,9 +5,11 @@ All notable changes to cudaq-pulse are recorded here. The format follows
 the [versioning policy](CONTRIBUTING.md#versioning-and-stability): while the
 major version is 0, a minor release may break the API.
 
-Each GitHub release takes its notes from the section for its version, so
-every change worth telling users about goes in the top section, the next
-release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
+Each GitHub release takes its notes from the section for its version. A
+pull request does not edit this file: every change worth telling users about
+gets a file of its own in `changelog.d/` in the pull request that makes it,
+and a release folds those files into the top section, the next release's
+`## [X.Y.Z] - Unreleased` (`changelog.d/README.md`).
 
 ## [0.2.0] - Unreleased
 
