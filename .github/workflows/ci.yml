@@ -677,7 +677,6 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
             base="$(git merge-base HEAD origin/main)"
           fi
-          base="$(git rev-parse HEAD^)"  # THROWAWAY (base-cache proof): the commit before the header touch
           if [ -n "$base" ]; then
             uv run --no-sync python tools/perf-gate.py --base-commit "$base" --base-only perf-gate/base \
               --base-dir /tmp/perf-gate-base
@@ -691,10 +690,7 @@ jobs:
       - if: ${{ !cancelled() && steps.base.outputs.built == 'true' }}
         env:
           START: ${{ steps.base.outputs.start }}
-        run: |
-          ccache --show-stats -v  # THROWAWAY (base-cache proof)
-          ccache --evict-older-than "$(( $(date +%s) - START + 60 ))s"
-          ccache --show-stats -v  # THROWAWAY (base-cache proof)
+        run: ccache --evict-older-than "$(( $(date +%s) - START + 60 ))s"
       # The hit rate, and on main the cache, when a base was built.
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/ccache
