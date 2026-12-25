@@ -123,6 +123,8 @@ def fold(changelog: str, fragments: list[tuple[str, str]], date: str | None = No
         ]
         if entries:
             body = _append(body, section, entries)
+    if body and body[-1].strip() and end < len(lines):
+        body.append("")  # a blank line before the next version's heading
     if date is not None:
         lines[start] = f"## [{heading.group('version')}] - {date}"
     return "\n".join([*lines[: start + 1], *body, *lines[end:]]) + "\n"

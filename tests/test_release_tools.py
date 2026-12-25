@@ -506,6 +506,9 @@ def test_the_fold_appends_each_fragment_under_its_heading():
     )
     assert folded.endswith("## [0.1.0] - 2026-11-02\n\n- First thing.\n")
     assert fold(_UNRELEASED, []) == _UNRELEASED
+    # The next version's heading gets the blank line it lacked.
+    tight = _UNRELEASED.replace("- Old fixed.\n\n", "- Old fixed.\n")
+    assert "- Old fixed.\n\n## [0.1.0]" in fold(tight, [])
 
 
 @pytest.mark.parametrize(
