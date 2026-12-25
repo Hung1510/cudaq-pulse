@@ -3873,6 +3873,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 - **`replace_idle` fills the windows of a kept inner loop** when the loop
   around it drives the qudit and has no `sync` of its own (#1186).
+
 - **Example 13 centres each Uhrig pulse on its time t_j.** Each pulse of
   `uhrig_dd` ended at t_j, so every centre was half a pulse early and the
   sequence was not symmetric about its middle.
