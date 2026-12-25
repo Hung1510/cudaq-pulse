@@ -3875,6 +3875,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   Constructing the register now raises `InvalidValueError` naming both
   systems. Previously, a kernel could report two qudits with the same
   index as a duplicate even though they belonged to different systems.
+
 - **Example 13 centres each Uhrig pulse on its time t_j.** Each pulse of
   `uhrig_dd` ended at t_j, so every centre was half a pulse early and the
   sequence was not symmetric about its middle.
