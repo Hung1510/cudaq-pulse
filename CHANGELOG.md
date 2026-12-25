@@ -3877,6 +3877,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   so its pulses barely moved it. It now takes the 0-1 and 1-2 frequencies
   as arguments and drives a pi pulse at each. The example simulates it and
   checks that the qudit ends in level 2.
+
 - **Example 13 centres each Uhrig pulse on its time t_j.** Each pulse of
   `uhrig_dd` ended at t_j, so every centre was half a pulse early and the
   sequence was not symmetric about its middle.
