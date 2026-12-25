@@ -10,18 +10,21 @@ Calibrations as Pulse MLIR
 
 A device's gates can live in its system file as Pulse MLIR: one definition
 per gate, written as a kernel and kept by the system as the Pulse MLIR the
-kernel compiles to. A kernel then calls the gates by name: it states which
-gates it applies, in which order, and with which numbers; the definitions
-say what each gate drives, and the schedule passes place the calls.
+kernel compiles to. A program then names the gates it applies,
+``x = device.gate("x")``, and a kernel calls them, in which order and with
+which numbers; the definitions say what each gate drives, and the schedule
+passes place the calls.
 
 Write a gate as a kernel
 ------------------------
 
 A gate is written as any program is, as a ``@pulse.kernel``, and
 ``QuantumSystem.replace(mlir_definitions=...)`` gives a quantum system its
-gates by name. Each ``float`` parameter is a value of the gate and each
-``Qudit`` parameter a qudit it acts on, in order; what the kernel returns,
-here ``mz``'s measurement, the gate returns.
+gates by name. Each ``float`` parameter is a value of the gate, each
+``int`` parameter a length of it in cycles (below), and each ``Qudit``
+parameter a qudit it acts on, in order; what the kernel returns, here the
+readout's measurement, the gate returns. A kernel is named for what it
+plays, and the system keeps it under the gate's name.
 
 .. code-block:: python
 
@@ -31,17 +34,17 @@ here ``mz``'s measurement, the gate returns.
 
 
    @pulse.kernel
-   def x(amplitude: float, q: Qudit):
+   def square_x(amplitude: float, q: Qudit):
        drive(get_drive_line(q), square(40, amplitude))
 
 
    @pulse.kernel
-   def mz(amplitude: float, q: Qudit):
+   def square_mz(amplitude: float, q: Qudit):
        return readout(get_readout_line(q), square(64, amplitude))
 
 
    device = pulse.quantum_system("transmon_surface17").replace(
-       mlir_definitions={"x": x, "mz": mz}
+       mlir_definitions={"x": square_x, "mz": square_mz}
    )
    print(list(device.mlir_definitions))
    signature = device.mlir_definitions["mz"].splitlines()[1]
@@ -55,10 +58,69 @@ here ``mz``'s measurement, the gate returns.
 
 The quantum system keeps each kernel as the Pulse MLIR text of its
 definition, below, scheduled as the kernel compiles on it: a function named
-after the gate. A kernel whose parameters are not ``float`` values and
-``Qudit`` qudits, that needs a float while it traces (a length, or a Python
-``if``), returns anything but measurements, or keeps a loop, is not a
-definition, and ``replace`` refuses it by its name, as it refuses a text.
+after the gate. A kernel whose parameters are not ``float`` values,
+``int`` lengths and ``Qudit`` qudits, that needs a value while it traces (a
+Python ``if`` on it), sets a length with a ``float``, returns anything but
+measurements, or keeps a loop, is not a definition, and ``replace``
+refuses it by its name, as it refuses a text.
+
+An ``int`` parameter is a length: the number of cycles of a waveform or a
+wait, or a number the kernel adds up into one with ``+``, ``-`` and ``*``.
+Its default is the length the definition is written at, which times it,
+and which a call that leaves the length out gives, as in Python; a call
+that gives another length runs the definition timed for it. The
+definition takes it as an ``i64``, and keeps the default:
+
+.. code-block:: python
+
+   @pulse.kernel
+   def square_wide(amplitude: float, q: Qudit, width: int = 40):
+       drive(get_drive_line(q), square(width, amplitude))
+
+
+   wide = device.replace(
+       mlir_definitions={**device.mlir_definitions, "x_wide": square_wide}
+   )
+   signature = wide.mlir_definitions["x_wide"].splitlines()[1]
+   print(signature.split(" attributes")[0].strip())
+
+.. code-block:: text
+   :class: output
+
+   func.func @x_wide(%arg0: f64, %arg1: i64, %arg2: !pulse.qudit)
+
+A call that leaves ``width`` out plays the 40 cycles the gate is written
+at, and one that gives it 24 plays 24:
+
+.. code-block:: python
+
+   x_wide = wide.gate("x_wide")
+
+
+   @pulse.kernel
+   def as_written(q):
+       x_wide(q, amplitude=0.2)
+
+
+   @pulse.kernel
+   def shorter(q):
+       x_wide(q, amplitude=0.2, width=24)
+
+
+   for shot in (as_written, shorter):
+       program = pulse.compile(shot).lower(wide.qudits[0])
+       print([(e.kind, e.duration_cycles) for e in program.schedule])
+
+.. code-block:: text
+   :class: output
+
+   [('drive', 40)]
+   [('drive', 24)]
+
+A ``Qudit`` parameter's coupling line, ``get_coupling_line(q)``, is the
+line of the qudit each call binds: the definition is compiled with the
+system's control system, and each call fetches the line and is checked
+for it, as a call of a definition written as text is.
 
 The block in a system file
 --------------------------
@@ -114,7 +176,7 @@ comes in the ``"calibrations"`` block of the system file it wrote, which
 ``QuantumSystem.load`` and ``QuantumSystem.from_dict`` read; its text is
 never typed by hand. A text read so is given back to ``replace`` as it is,
 in the same mapping as kernels: here ``x`` is the text ``device`` keeps,
-and ``mz`` the kernel.
+and ``mz`` the kernel ``square_mz``.
 
 .. code-block:: python
 
@@ -124,7 +186,7 @@ and ``mz`` the kernel.
    print(system == device)
 
    mixed = pulse.quantum_system("transmon_surface17").replace(
-       mlir_definitions={"x": system.mlir_definitions["x"], "mz": mz}
+       mlir_definitions={"x": system.mlir_definitions["x"], "mz": square_mz}
    )
    print(mixed == device)
 
@@ -148,8 +210,10 @@ too.
 Call a gate from a kernel
 -------------------------
 
-A kernel runs a definition with ``call``: the definition's name, its
-qudits, and its values by keyword. The call fetches the lines the
+``device.gate(name)`` gives the gate ``name`` of ``device``, which the
+program binds to a Python name of its own; a kernel calls it with its
+qudits and its values by keyword. A name ``device`` does not define is
+refused there, with the names it does. The call fetches the lines the
 definition uses and hands them to it: for each of its qudits the drive
 line and tone and the readout line and tone it uses, and the coupling
 lines of the qudits it reaches. It takes what the definition returns, here
@@ -160,13 +224,14 @@ beside it.
 
 .. code-block:: python
 
-   from cudaq_pulse.ops import call
+   x = device.gate("x")
+   mz = device.gate("mz")
 
 
    @pulse.kernel
    def flip_and_read(q):
-       call("x", q, amplitude=0.25)
-       return call("mz", q, amplitude=0.1)
+       x(q, amplitude=0.25)
+       return mz(q, amplitude=0.1)
 
 
    flipped = pulse.compile(flip_and_read, schedule="asap").lower(device.qudits[0])
@@ -184,6 +249,16 @@ beside it.
    readout 40 64
    ('D1.x.amplitude', 'D1.mz.amplitude')
    (0.3, 0.1)
+
+A gate is its name: the definition it runs is
+read when the kernel compiles, from the quantum system of its qudits, so a
+recalibrated system runs its own (below), and a system without the name is
+refused then, naming its definitions. A gate is read from a global, a
+closure or an argument alike, and pickles. Any name the system file
+holds may be bound so, one that is not a Python identifier too:
+``x_q1 = device.gate("x.q1")``. ``call("x", q, amplitude=0.25)``
+(``cudaq_pulse.ops.call``) runs the definition the same way, its name
+written in the kernel.
 
 The schedule places each call as a whole: the definition's operations keep
 their places relative to each other wherever the call starts. On a
@@ -274,13 +349,15 @@ qudit 1, and a longer ``x_q1`` leaves qudit 0's ``x`` as it was.
        drive(get_drive_line(q), square(48, amplitude))
 
 
+   pair = device.replace(mlir_definitions={**device.mlir_definitions, "x_q1": x48})
+   x_q1 = pair.gate("x_q1")
+
+
    @pulse.kernel
    def flip_both(q0, q1):
-       call("x", q0, amplitude=0.25)
-       call("x_q1", q1, amplitude=0.25)
+       x(q0, amplitude=0.25)
+       x_q1(q1, amplitude=0.25)
 
-
-   pair = device.replace(mlir_definitions={**device.mlir_definitions, "x_q1": x48})
    both = pulse.compile(flip_both, schedule="asap").lower(*pair.qudits[:2])
    for event in sorted(both.schedule, key=lambda event: event.qudit):
        print(event.qudit, event.start_cycles, event.duration_cycles)

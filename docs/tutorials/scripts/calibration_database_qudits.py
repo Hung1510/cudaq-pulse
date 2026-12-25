@@ -10,24 +10,26 @@ the page, not this file.
 
 # %% Two X gates
 import cudaq_pulse as pulse
-from cudaq_pulse import CompilationError, Qudit
-from cudaq_pulse.ops import call, drive, get_drive_line, square
+from cudaq_pulse import NotFoundError, Qudit
+from cudaq_pulse.ops import drive, get_drive_line, square
 
 
 @pulse.kernel
-def x(amplitude: float, q: Qudit):
+def square_40(amplitude: float, q: Qudit):
     drive(get_drive_line(q), square(40, amplitude))
 
 
 @pulse.kernel
-def x_q1(amplitude: float, q: Qudit):
+def square_56(amplitude: float, q: Qudit):
     drive(get_drive_line(q), square(56, amplitude))
 
 
 device = pulse.quantum_system("transmon_surface17").replace(
-    mlir_definitions={"x": x, "x_q1": x_q1}
+    mlir_definitions={"x": square_40, "x_q1": square_56}
 )
 print(list(device.mlir_definitions))
+x = device.gate("x")
+x_q1 = device.gate("x_q1")
 
 # Prints:
 #   ['x', 'x_q1']
@@ -36,8 +38,8 @@ print(list(device.mlir_definitions))
 # %% One gate, a number for each qudit
 @pulse.kernel
 def shot(q0, q1, amplitude_0: float, amplitude_1: float):
-    call("x", q0, amplitude=amplitude_0)
-    call("x", q1, amplitude=amplitude_1)
+    x(q0, amplitude=amplitude_0)
+    x(q1, amplitude=amplitude_1)
 
 
 def run(kernel):
@@ -74,8 +76,8 @@ print(program.rebind({"amplitude_1": 0.15}).arguments)
 # %% A gate of its own name
 @pulse.kernel
 def own(q0, q1, amplitude_0: float, amplitude_1: float):
-    call("x", q0, amplitude=amplitude_0)
-    call("x_q1", q1, amplitude=amplitude_1)
+    x(q0, amplitude=amplitude_0)
+    x_q1(q1, amplitude=amplitude_1)
 
 
 show(run(own))
@@ -85,16 +87,10 @@ show(run(own))
 #   drive 1 0 56
 
 
-@pulse.kernel
-def unknown(q0, q1, amplitude_0: float, amplitude_1: float):
-    call("x", q0, amplitude=amplitude_0)
-    call("x_q2", q1, amplitude=amplitude_1)
-
-
 try:
-    run(unknown)
-except CompilationError as error:
+    x_q2 = device.gate("x_q2")
+except NotFoundError as error:
     print(error)
 
 # Prints:
-#   call(): quantum system 'transmon_surface17' has no definition 'x_q2' (its definitions: x, x_q1)
+#   quantum system 'transmon_surface17' has no definition 'x_q2' in its mlir_definitions (its definitions: x, x_q1)

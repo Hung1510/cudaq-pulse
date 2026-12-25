@@ -13,22 +13,22 @@ import json
 
 import cudaq_pulse as pulse
 from cudaq_pulse import Qudit
-from cudaq_pulse.ops import call, drive, get_drive_line, get_readout_line, readout, square
+from cudaq_pulse.ops import drive, get_drive_line, get_readout_line, readout, square
 
 
 @pulse.kernel
-def x(amplitude: float, q: Qudit):
+def square_x(amplitude: float, q: Qudit):
     drive(get_drive_line(q), square(40, amplitude))
 
 
 @pulse.kernel
-def mz(amplitude: float, q: Qudit):
+def square_mz(amplitude: float, q: Qudit):
     return readout(get_readout_line(q), square(64, amplitude))
 
 
 # %% Keep them with the device
 system = pulse.quantum_system("transmon_surface17").replace(
-    mlir_definitions={"x": x, "mz": mz}
+    mlir_definitions={"x": square_x, "mz": square_mz}
 )
 print(list(system.mlir_definitions))
 print(system.mlir_definitions["x"])
@@ -60,10 +60,14 @@ print(device == system)
 
 
 # %% Run a shot that calls the gates
+x = device.gate("x")
+mz = device.gate("mz")
+
+
 @pulse.kernel
 def shot(q, x_amplitude: float, readout_amplitude: float):
-    call("x", q, amplitude=x_amplitude)
-    return call("mz", q, amplitude=readout_amplitude)
+    x(q, amplitude=x_amplitude)
+    return mz(q, amplitude=readout_amplitude)
 
 
 compiled = pulse.compile(shot, schedule="asap")

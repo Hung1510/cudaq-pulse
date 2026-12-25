@@ -8,9 +8,10 @@ Needs matplotlib (the ``[viz]`` extra). Runs the page's code and writes, each
 with its ``-dark`` twin, next to this file:
 
 - ``calibration_path-step01.svg`` to ``calibration_path-step04.svg``, the
-  stills of the ``step-figure`` that takes the X gate from its kernel to the
-  definition the system file keeps, to the shot's call of it, to where
-  ``pulse.compile`` places that call and the readout's after it;
+  stills of the ``step-figure`` that takes the X gate from its kernel,
+  ``square_x``, to the definition the system file keeps under ``x``, to the
+  shot's call of it, to where ``pulse.compile`` places that call and the
+  readout's after it;
 - ``calibration_reshape.svg``: the page's shot compiled on the device with
   ``x`` and with ``x_longer`` in its place.
 
@@ -50,7 +51,7 @@ def _labels(timeline: Timeline, names: dict[str, str]) -> dict:
 
 
 def calibration_path(page) -> None:
-    kernel, system, device = page["x"], page["system"], page["device"]
+    kernel, system, device = page["square_x"], page["system"], page["device"]
     text = system.mlir_definitions["x"]
     program = _compiled(page, device)
     placed = _placed(program)
@@ -64,7 +65,10 @@ def calibration_path(page) -> None:
     assert placed[0] == ("drive", start, cycles), placed
     (_, ro_start, ro_cycles) = placed[1]
     shot = page["shot"]
-    calls = re.findall(r'call\("(\w+)", (\w+), (\w+)=(\w+)\)', tutorial_page(PAGE).read_text())
+    # The shot's calls of the gates, as the page writes them: x(q, amplitude=...).
+    calls = re.findall(
+        r"\n {7}(?:return )?(\w+)\((\w+), (\w+)=(\w+)\)", tutorial_page(PAGE).read_text()
+    )
     floats = [n for n, p in shot.__signature__.parameters.items() if p.annotation is float]
     values = dict(zip(floats, _VALUES, strict=True))
     params = [
@@ -76,8 +80,8 @@ def calibration_path(page) -> None:
     boxes = [
         ("the kernel", [
             "@pulse.kernel",
-            f"def x({params[0]},",
-            f"      {params[1]}):",
+            f"def {kernel.__name__}({params[0]},",
+            f"{' ' * (len(kernel.__name__) + 5)}{params[1]}):",
             f"  drive(get_drive_line({qudit}),",
             f"    square({cycles}, {amplitude}))",
         ]),
@@ -89,9 +93,9 @@ def calibration_path(page) -> None:
             f"clock: {clock_ghz:g} GHz",
         ]),
         ("the shot", [
-            f'call("{calls[0][0]}", {calls[0][1]},',
+            f"{calls[0][0]}({calls[0][1]},",
             f"  {calls[0][2]}={calls[0][3]})",
-            f'call("{calls[1][0]}", {calls[1][1]},',
+            f"{calls[1][0]}({calls[1][1]},",
             f"  {calls[1][2]}={calls[1][3]})",
             f"lower({calls[0][1]}, {', '.join(f'{value:g}' for value in values.values())})",
         ]),
@@ -157,7 +161,8 @@ def calibration_path(page) -> None:
         return fig
 
     said = [
-        f"x is a kernel: {amplitude} is a float, a number the gate reads, and {qudit} a Qudit, "
+        f"{kernel.__name__} is a kernel: {amplitude} is a float, a number the gate reads, and "
+        f"{qudit} a Qudit, "
         f"the qudit it acts on. It drives a square pulse of {cycles} cycles on the qudit's "
         "drive line.",
         "replace(mlir_definitions=...) compiles it on the quantum system to the definition "

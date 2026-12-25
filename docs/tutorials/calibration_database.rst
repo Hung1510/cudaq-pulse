@@ -18,7 +18,8 @@ gate a new number and then a new shape.
 What you'll learn:
 
 - how a gate is written as a kernel, and what the system file keeps of it
-- how a kernel calls a gate of the device by name, with ``call``
+- how a program names a gate of the device, ``x = device.gate("x")``, and
+  calls it in a kernel as ``x(q, ...)``
 - how ``rebind`` gives the program new numbers without scheduling it
   again
 - what changes in a program when a gate's definition changes
@@ -32,7 +33,8 @@ Write two gates
 A gate is written as any program is, as a ``@pulse.kernel``. Its ``float``
 parameters are the numbers the gate reads, and its ``Qudit`` parameters
 the qudits it acts on. This X gate drives a square pulse of 40 cycles
-whose amplitude is a number:
+whose amplitude is a number; the kernel is named for its pulse, and the
+device keeps it under the gate's name, ``x``:
 
 .. code-block:: python
 
@@ -40,20 +42,20 @@ whose amplitude is a number:
 
    import cudaq_pulse as pulse
    from cudaq_pulse import Qudit
-   from cudaq_pulse.ops import call, drive, get_drive_line, get_readout_line, readout, square
+   from cudaq_pulse.ops import drive, get_drive_line, get_readout_line, readout, square
 
 
    @pulse.kernel
-   def x(amplitude: float, q: Qudit):
+   def square_x(amplitude: float, q: Qudit):
        drive(get_drive_line(q), square(40, amplitude))
 
-A readout is a gate too. ``mz`` reads its qudit out and returns the
-measurement:
+A readout is a gate too. ``square_mz`` reads its qudit out and returns
+the measurement:
 
 .. code-block:: python
 
    @pulse.kernel
-   def mz(amplitude: float, q: Qudit):
+   def square_mz(amplitude: float, q: Qudit):
        return readout(get_readout_line(q), square(64, amplitude))
 
 Keep them with the device
@@ -61,12 +63,12 @@ Keep them with the device
 
 ``replace(mlir_definitions=...)`` gives a quantum system its gates, each
 under its name. Start from the built-in ``transmon_surface17`` system and
-give it the two gates:
+give it the two gates, as ``x`` and ``mz``:
 
 .. code-block:: python
 
    system = pulse.quantum_system("transmon_surface17").replace(
-       mlir_definitions={"x": x, "mz": mz}
+       mlir_definitions={"x": square_x, "mz": square_mz}
    )
    print(list(system.mlir_definitions))
    print(system.mlir_definitions["x"])
@@ -92,8 +94,8 @@ the qudits the kernel takes, in order, here an ``f64`` and a qudit. It
 gets its lines from its qudit and is scheduled on its own: its drive
 states its start and its length in cycles of the program clock, which the
 module states. ``mlir_definitions`` gives each definition's text, by name,
-and a kernel that is not a definition, such as one that takes an ``int``,
-is refused by its name. Save the system and load it again; the gates come
+and a kernel that is not a definition, such as one that takes no qudit, is
+refused by its name. Save the system and load it again; the gates come
 back with it:
 
 .. code-block:: python
@@ -122,18 +124,23 @@ Run a shot that calls the gates
 -------------------------------
 
 A shot names the gates it applies, in order, and the numbers they take.
-It is a kernel too, and holds no pulse of its own: ``call("x", q, ...)``
-and ``call("mz", q, ...)`` run the device's definitions of ``x`` and
-``mz`` on the qudit, their values given by keyword. The shot takes the two
-amplitudes as ``float`` arguments, so that one shot runs with any device's
-numbers.
+``device.gate("x")`` gives the device's gate ``x``, which the program binds
+to a Python name of its own. The shot is a kernel too, and holds no pulse
+of its own: ``x(q, ...)`` and ``mz(q, ...)`` run the device's definitions
+of ``x`` and ``mz`` on the qudit, their values given by keyword. The shot
+takes the two amplitudes as ``float`` arguments, so that one shot runs
+with any device's numbers.
 
 .. code-block:: python
 
+   x = device.gate("x")
+   mz = device.gate("mz")
+
+
    @pulse.kernel
    def shot(q, x_amplitude: float, readout_amplitude: float):
-       call("x", q, amplitude=x_amplitude)
-       return call("mz", q, amplitude=readout_amplitude)
+       x(q, amplitude=x_amplitude)
+       return mz(q, amplitude=readout_amplitude)
 
 
    compiled = pulse.compile(shot, schedule="asap")
@@ -150,8 +157,11 @@ numbers.
 The call of ``mz`` passes the qudit's drive line as well as its readout
 line, so the readout follows the X gate on the qudit: it starts at cycle
 40, where the drive ends. ``schedule="asap"`` placed the two calls; each
-runs its definition's own schedule from where it starts. The qudit's
-lines come from ``device``, so the calls run ``device``'s gates.
+runs its definition's own schedule from where it starts. A gate is its
+name: the definition it runs is read when the shot compiles, from the
+quantum system of the qudit, here ``device``. A system with no gate of the
+name is refused then, naming the gates it has, and ``device.gate("nope")``
+is refused at once in the same way.
 
 Step through how the X gate goes from its kernel to the compiled shot:
 
@@ -159,9 +169,9 @@ Step through how the X gate goes from its kernel to the compiled shot:
    :steps: 4
    :alt: pulse.compile runs each definition where the shot calls it: the drive of x at cycle 0 for 40 cycles, then the readout of mz at cycle 40 for 64 cycles, after the drive on D1.
 
-   The kernel ``x``, the definition the system file keeps of it, the
-   shot's call of ``x``, and where ``pulse.compile`` places that call and
-   the call of ``mz`` after it.
+   The kernel ``square_x``, the definition the system file keeps of it as
+   ``x``, the shot's call of ``x``, and where ``pulse.compile`` places that
+   call and the call of ``mz`` after it.
 
 Give a gate a new number
 ------------------------
@@ -199,8 +209,8 @@ Give a gate a new shape
 A new pulse for a gate is a new definition. Here the X gate becomes 80
 cycles long: a new kernel, given under the same name. The device with the
 new gate is another quantum system: it is not equal to the first. Its
-``fingerprint`` is the same, and the shot, which calls the gate, is
-compiled again for it. The same shot, on the new device's qudit, runs the
+``fingerprint`` is the same, and the shot, which calls the gate ``x`` by
+its name, is compiled again for it. The same shot, on the new device's qudit, runs the
 new gate, and its readout moves with it:
 
 .. code-block:: python

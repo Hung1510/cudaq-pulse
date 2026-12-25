@@ -38,10 +38,15 @@ _EXAMPLE = source_file("examples/transmon/transmon_surface17_flux_cz.py")
 
 
 def _definitions() -> dict:
-    """The example's gate, its shot kernel and its names, without running it."""
+    """The example's gate kernel, its system, its shot kernel and its names,
+    without simulating anything."""
+    import contextlib
+    import io
+
     source = _EXAMPLE.read_text()
     found: dict = {}
-    exec(compile(source[: source.index("# [start system]")], str(_EXAMPLE), "exec"), found)
+    with contextlib.redirect_stdout(io.StringIO()):
+        exec(compile(source[: source.index("# [start values]")], str(_EXAMPLE), "exec"), found)
     return found
 
 
@@ -146,7 +151,7 @@ def test_a_system_file_keeps_the_cz_definition(system):
     block = system.as_dict()["calibrations"]
     assert block["format"] == "cudaq-pulse.calibrations/1"
     assert list(block["definitions"]) == ["cz"]
-    assert system.mlir_definitions["cz"] == transmon_surface17_flux_cz() == EX["CZ"]
+    assert system.mlir_definitions["cz"] == transmon_surface17_flux_cz()
     assert pulse.QuantumSystem.from_dict(system.as_dict()) == system
 
 
@@ -186,6 +191,32 @@ def test_the_example_kernel_gives_the_program_the_module_gives(system, values):
     assert program.generic.parameters == tuple(FLOATS)
     longer = program.rebind({f"{PAIR}.cz.plateau": 53})
     assert _rows(longer) == _rows(_load(system, {**values, f"{PAIR}.cz.plateau": 53}))
+
+
+@pytest.mark.parametrize("lengths", [{}, {"plateau": 53, "ramp": 16}, {"step": 3, "buffer": 1}])
+def test_the_example_kernel_defines_the_shipped_cz(system, values, lengths):
+    """The example's gate is a kernel kept as the definition: on its system,
+    a shot runs the pulses the shipped text runs, at the lengths both are
+    written at and at others, and the simulator ends in the same state."""
+    ours = EX["system"]
+    assert (
+        "cz" in ours.mlir_definitions
+        and ours.mlir_definitions["cz"] != system.mlir_definitions["cz"]
+    )
+    signature = ours.mlir_definitions["cz"].splitlines()[1]
+    assert signature.count(": f64") == 5 and signature.count(": i64") == 4
+    named = {**values, **{f"{PAIR}.cz.{name}": n for name, n in lengths.items()}}
+    floats = {name: named[f"{PAIR}.cz.{name}"] for name in FLOATS}
+    compiled = pulse.compile(EX["shot"], schedule="asap")
+
+    def lowered(on):
+        program = compiled.lower(on.qudits[EX["AUX"]], on.qudits[EX["DATA"]], **floats)
+        return program.rebind({f"{PAIR}.cz.{name}": n for name, n in lengths.items()})
+
+    theirs, mine = lowered(system), lowered(ours)
+    assert _rows(mine) == _rows(theirs) == _rows(_load(system, named))
+    states = [pulse.simulate(p, levels=LEVELS).density_matrix for p in (mine, theirs)]
+    assert np.array_equal(states[0], states[1])
 
 
 def _rows_of(event):

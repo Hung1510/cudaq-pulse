@@ -11,21 +11,21 @@ the page, not this file.
 # %% The device's gates
 import cudaq_pulse as pulse
 from cudaq_pulse import Qudit
-from cudaq_pulse.ops import call, drive, get_drive_line, get_readout_line, readout, square
+from cudaq_pulse.ops import drive, get_drive_line, get_readout_line, readout, square
 
 
 @pulse.kernel
-def x(amplitude: float, q: Qudit):
+def square_x(amplitude: float, q: Qudit):
     drive(get_drive_line(q), square(40, amplitude))
 
 
 @pulse.kernel
-def mz(amplitude: float, q: Qudit):
+def square_mz(amplitude: float, q: Qudit):
     return readout(get_readout_line(q), square(64, amplitude))
 
 
 device = pulse.quantum_system("transmon_surface17").replace(
-    mlir_definitions={"x": x, "mz": mz}
+    mlir_definitions={"x": square_x, "mz": square_mz}
 )
 print(device.mlir_definitions["mz"].splitlines()[-3].strip())
 
@@ -34,11 +34,15 @@ print(device.mlir_definitions["mz"].splitlines()[-3].strip())
 
 
 # %% A shot that reacts to its readout
+x = device.gate("x")
+mz = device.gate("mz")
+
+
 @pulse.kernel
 def shot(q, x_amplitude: float, readout_amplitude: float):
-    call("x", q, amplitude=x_amplitude)
-    if call("mz", q, amplitude=readout_amplitude):
-        call("x", q, amplitude=x_amplitude)
+    x(q, amplitude=x_amplitude)
+    if mz(q, amplitude=readout_amplitude):
+        x(q, amplitude=x_amplitude)
 
 
 # %% When the correction starts

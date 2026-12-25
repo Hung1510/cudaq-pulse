@@ -19,7 +19,7 @@ What you'll learn:
 - how one definition serves several qudits, with a number for each
 - how a qudit whose gate differs in shape gets a definition of its own
   name
-- what a shot that calls a name the device does not define is told
+- what a program that names a gate the device does not define is told
 
 All the code on this page is also one Python script,
 :download:`calibration_database_qudits.py <scripts/calibration_database_qudits.py>`.
@@ -27,31 +27,35 @@ All the code on this page is also one Python script,
 Two X gates
 -----------
 
-The device keeps two gates, each written as a kernel: ``x``, a square
-drive of 40 cycles, and ``x_q1``, the X gate qudit 1 is tuned for, a
-longer drive of 56 cycles. Both take their amplitude as a value.
+The device keeps two gates, each written as a kernel named for its pulse:
+``x``, a square drive of 40 cycles, and ``x_q1``, the X gate qudit 1 is
+tuned for, a longer drive of 56 cycles. Both take their amplitude as a
+value. ``device.gate(name)`` gives each gate to the program, under a Python
+name of its own.
 
 .. code-block:: python
 
    import cudaq_pulse as pulse
-   from cudaq_pulse import CompilationError, Qudit
-   from cudaq_pulse.ops import call, drive, get_drive_line, square
+   from cudaq_pulse import NotFoundError, Qudit
+   from cudaq_pulse.ops import drive, get_drive_line, square
 
 
    @pulse.kernel
-   def x(amplitude: float, q: Qudit):
+   def square_40(amplitude: float, q: Qudit):
        drive(get_drive_line(q), square(40, amplitude))
 
 
    @pulse.kernel
-   def x_q1(amplitude: float, q: Qudit):
+   def square_56(amplitude: float, q: Qudit):
        drive(get_drive_line(q), square(56, amplitude))
 
 
    device = pulse.quantum_system("transmon_surface17").replace(
-       mlir_definitions={"x": x, "x_q1": x_q1}
+       mlir_definitions={"x": square_40, "x_q1": square_56}
    )
    print(list(device.mlir_definitions))
+   x = device.gate("x")
+   x_q1 = device.gate("x_q1")
 
 .. code-block:: text
    :class: output
@@ -73,8 +77,8 @@ its qudit:
 
    @pulse.kernel
    def shot(q0, q1, amplitude_0: float, amplitude_1: float):
-       call("x", q0, amplitude=amplitude_0)
-       call("x", q1, amplitude=amplitude_1)
+       x(q0, amplitude=amplitude_0)
+       x(q1, amplitude=amplitude_1)
 
 
    def run(kernel):
@@ -126,8 +130,8 @@ another definition, and the shot names it. Here qudit 1's call runs
 
    @pulse.kernel
    def own(q0, q1, amplitude_0: float, amplitude_1: float):
-       call("x", q0, amplitude=amplitude_0)
-       call("x_q1", q1, amplitude=amplitude_1)
+       x(q0, amplitude=amplitude_0)
+       x_q1(q1, amplitude=amplitude_1)
 
 
    show(run(own))
@@ -139,26 +143,24 @@ another definition, and the shot names it. Here qudit 1's call runs
    drive 1 0 56
 
 The shot says which gate each qudit gets, and the device says what each
-gate is. A shot that names a gate the device does not define is refused
-when it compiles, and the message lists the device's definitions:
+gate is. A gate the device does not define is refused where the program
+names it, and the message lists the device's definitions:
 
 .. code-block:: python
 
-   @pulse.kernel
-   def unknown(q0, q1, amplitude_0: float, amplitude_1: float):
-       call("x", q0, amplitude=amplitude_0)
-       call("x_q2", q1, amplitude=amplitude_1)
-
-
    try:
-       run(unknown)
-   except CompilationError as error:
+       x_q2 = device.gate("x_q2")
+   except NotFoundError as error:
        print(error)
 
 .. code-block:: text
    :class: output
 
-   call(): quantum system 'transmon_surface17' has no definition 'x_q2' (its definitions: x, x_q1)
+   quantum system 'transmon_surface17' has no definition 'x_q2' in its mlir_definitions (its definitions: x, x_q1)
+
+A gate is its name, and a shot runs the definition of that name of the
+system it compiles for: compiled for a system that defines no ``x_q1``,
+``own`` is refused when it compiles, with the same list.
 
 Where to go next
 ----------------

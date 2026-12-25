@@ -4,7 +4,7 @@
 -->
 <svg role="img" aria-labelledby="title desc" xmlns:xlink="http://www.w3.org/1999/xlink" width="524.16pt" height="262.8pt" viewBox="0 0 524.16 262.8" xmlns="http://www.w3.org/2000/svg" version="1.1">
  <title id="title">From a kernel to the compiled program, step 1 of 4</title>
- <desc id="desc">x is a kernel: amplitude is a float, a number the gate reads, and q a Qudit, the qudit it acts on. It drives a square pulse of 40 cycles on the qudit's drive line.</desc>
+ <desc id="desc">square_x is a kernel: amplitude is a float, a number the gate reads, and q a Qudit, the qudit it acts on. It drives a square pulse of 40 cycles on the qudit's drive line.</desc>
  <defs>
   <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
  </defs>
@@ -21,10 +21,10 @@ z
   <g id="axes_1">
    <g id="patch_2">
     <path d="M 8.64 108
-L 127.92 108
-Q 131.52 108 131.52 104.4
-L 131.52 13.68
-Q 131.52 10.08 127.92 10.08
+L 144.72 108
+Q 148.32 108 148.32 104.4
+L 148.32 13.68
+Q 148.32 10.08 144.72 10.08
 L 8.64 10.08
 Q 5.04 10.08 5.04 13.68
 L 5.04 104.4
@@ -34,50 +34,50 @@ z
 " clip-path="url(#pe9293ad677)" style="fill: none; stroke: #eeeeee; stroke-width: 1.5; stroke-linejoin: miter"/>
    </g>
    <g id="patch_3">
-    <path d="M 150.44 108
-L 252.92 108
-Q 256.52 108 256.52 104.4
-L 256.52 13.68
-Q 256.52 10.08 252.92 10.08
-L 150.44 10.08
-Q 146.84 10.08 146.84 13.68
-L 146.84 104.4
-Q 146.84 108 150.44 108
-L 150.44 108
+    <path d="M 161.64 108
+L 264.12 108
+Q 267.72 108 267.72 104.4
+L 267.72 13.68
+Q 267.72 10.08 264.12 10.08
+L 161.64 10.08
+Q 158.04 10.08 158.04 13.68
+L 158.04 104.4
+Q 158.04 108 161.64 108
+L 161.64 108
 z
 " clip-path="url(#pe9293ad677)" style="fill: none; stroke: #5a6066; stroke-width: 0.9; stroke-linejoin: miter"/>
    </g>
    <g id="patch_4">
-    <path d="M 131.52 59.04
-Q 139.18 59.04 145.80 59.04
+    <path d="M 148.32 59.04
+Q 153.18 59.04 157.00 59.04
 " clip-path="url(#pe9293ad677)" style="fill: none; stroke: #b4bac1; stroke-linecap: round"/>
-    <path d="M 141.80 56.84
-L 145.80 59.04
-L 141.80 61.24
+    <path d="M 153.00 56.84
+L 157.00 59.04
+L 153.00 61.24
 z
 " clip-path="url(#pe9293ad677)" style="fill: #b4bac1; stroke: #b4bac1; stroke-linecap: round"/>
    </g>
    <g id="patch_5">
-    <path d="M 275.44 108
-L 411.52 108
-Q 415.12 108 415.12 104.4
-L 415.12 13.68
-Q 415.12 10.08 411.52 10.08
-L 275.44 10.08
-Q 271.84 10.08 271.84 13.68
-L 271.84 104.4
-Q 271.84 108 275.44 108
-L 275.44 108
+    <path d="M 281.04 108
+L 417.12 108
+Q 420.72 108 420.72 104.4
+L 420.72 13.68
+Q 420.72 10.08 417.12 10.08
+L 281.04 10.08
+Q 277.44 10.08 277.44 13.68
+L 277.44 104.4
+Q 277.44 108 281.04 108
+L 281.04 108
 z
 " clip-path="url(#pe9293ad677)" style="fill: none; stroke: #5a6066; stroke-width: 0.9; stroke-linejoin: miter"/>
    </g>
    <g id="patch_6">
-    <path d="M 256.52 59.04
-Q 264.18 59.04 270.80 59.04
+    <path d="M 267.72 59.04
+Q 272.58 59.04 276.40 59.04
 " clip-path="url(#pe9293ad677)" style="fill: none; stroke: #b4bac1; stroke-linecap: round"/>
-    <path d="M 266.80 56.84
-L 270.80 59.04
-L 266.80 61.24
+    <path d="M 272.40 56.84
+L 276.40 59.04
+L 272.40 61.24
 z
 " clip-path="url(#pe9293ad677)" style="fill: #b4bac1; stroke: #b4bac1; stroke-linecap: round"/>
    </g>
@@ -96,8 +96,8 @@ z
 " clip-path="url(#pe9293ad677)" style="fill: none; stroke: #5a6066; stroke-width: 0.9; stroke-linejoin: miter"/>
    </g>
    <g id="patch_8">
-    <path d="M 415.12 59.04
-Q 422.78 59.04 429.40 59.04
+    <path d="M 420.72 59.04
+Q 425.58 59.04 429.40 59.04
 " clip-path="url(#pe9293ad677)" style="fill: none; stroke: #b4bac1; stroke-linecap: round"/>
     <path d="M 425.40 56.84
 L 429.40 59.04
@@ -112,10 +112,10 @@ z
     <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="12.24" y="40.69" transform="rotate(-0 12.24 40.69)">@pulse.kernel</text>
    </g>
    <g id="text_3">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="12.24" y="54.37" transform="rotate(-0 12.24 54.37)">def x(amplitude: float,</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="12.24" y="54.37" transform="rotate(-0 12.24 54.37)">def square_x(amplitude: float,</text>
    </g>
    <g id="text_4">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="12.24" y="68.05" transform="rotate(-0 12.24 68.05)">      q: Qudit):</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="12.24" y="68.05" transform="rotate(-0 12.24 68.05)">             q: Qudit):</text>
    </g>
    <g id="text_5">
     <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="12.24" y="81.73" transform="rotate(-0 12.24 81.73)">  drive(get_drive_line(q),</text>
@@ -124,40 +124,40 @@ z
     <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="12.24" y="95.41" transform="rotate(-0 12.24 95.41)">    square(40, amplitude))</text>
    </g>
    <g id="text_7">
-    <text style="font-size: 8.5px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="154.04" y="23.80" transform="rotate(-0 154.04 23.80)">its definition, "x"</text>
+    <text style="font-size: 8.5px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="165.24" y="23.80" transform="rotate(-0 165.24 23.80)">its definition, "x"</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="154.04" y="40.69" transform="rotate(-0 154.04 40.69)">func.func @x(</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="165.24" y="40.69" transform="rotate(-0 165.24 40.69)">func.func @x(</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="154.04" y="54.37" transform="rotate(-0 154.04 54.37)">    f64, !pulse.qudit)</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="165.24" y="54.37" transform="rotate(-0 165.24 54.37)">    f64, !pulse.qudit)</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="154.04" y="68.05" transform="rotate(-0 154.04 68.05)">drive: cycle 0,</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="165.24" y="68.05" transform="rotate(-0 165.24 68.05)">drive: cycle 0,</text>
    </g>
    <g id="text_11">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="154.04" y="81.73" transform="rotate(-0 154.04 81.73)">    40 cycles</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="165.24" y="81.73" transform="rotate(-0 165.24 81.73)">    40 cycles</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="154.04" y="95.41" transform="rotate(-0 154.04 95.41)">clock: 2 GHz</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="165.24" y="95.41" transform="rotate(-0 165.24 95.41)">clock: 2 GHz</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 8.5px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="279.04" y="23.80" transform="rotate(-0 279.04 23.80)">the shot</text>
+    <text style="font-size: 8.5px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="284.64" y="23.80" transform="rotate(-0 284.64 23.80)">the shot</text>
    </g>
    <g id="text_14">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="279.04" y="40.69" transform="rotate(-0 279.04 40.69)">call("x", q,</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="284.64" y="40.69" transform="rotate(-0 284.64 40.69)">x(q,</text>
    </g>
    <g id="text_15">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="279.04" y="54.37" transform="rotate(-0 279.04 54.37)">  amplitude=x_amplitude)</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="284.64" y="54.37" transform="rotate(-0 284.64 54.37)">  amplitude=x_amplitude)</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="279.04" y="68.05" transform="rotate(-0 279.04 68.05)">call("mz", q,</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="284.64" y="68.05" transform="rotate(-0 284.64 68.05)">mz(q,</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="279.04" y="81.73" transform="rotate(-0 279.04 81.73)">  amplitude=readout_amplitude)</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="284.64" y="81.73" transform="rotate(-0 284.64 81.73)">  amplitude=readout_amplitude)</text>
    </g>
    <g id="text_18">
-    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="279.04" y="95.41" transform="rotate(-0 279.04 95.41)">lower(q, 0.25, 0.1)</text>
+    <text style="font-size: 7px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #b4bac1" x="284.64" y="95.41" transform="rotate(-0 284.64 95.41)">lower(q, 0.25, 0.1)</text>
    </g>
    <g id="text_19">
     <text style="font-size: 8.5px; font-family:NVIDIA, Arial, Helvetica, sans-serif; text-anchor: start; fill: #eeeeee" x="437.64" y="23.80" transform="rotate(-0 437.64 23.80)">pulse.compile</text>

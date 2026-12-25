@@ -26,30 +26,30 @@ All the code on this page is also one Python script,
 The device's gates
 ------------------
 
-The device keeps an X gate, a square drive of 40 cycles, and a readout
-gate, ``mz``, a readout of 64 cycles. Each is a kernel that takes its
-amplitude as a value, and ``mz`` returns the measurement its readout
-makes, so the gate does too:
+The device keeps an X gate, ``x``, a square drive of 40 cycles, and a
+readout gate, ``mz``, a readout of 64 cycles. Each is a kernel, named for
+its pulse, that takes its amplitude as a value, and the readout returns
+the measurement it makes, so the gate does too:
 
 .. code-block:: python
 
    import cudaq_pulse as pulse
    from cudaq_pulse import Qudit
-   from cudaq_pulse.ops import call, drive, get_drive_line, get_readout_line, readout, square
+   from cudaq_pulse.ops import drive, get_drive_line, get_readout_line, readout, square
 
 
    @pulse.kernel
-   def x(amplitude: float, q: Qudit):
+   def square_x(amplitude: float, q: Qudit):
        drive(get_drive_line(q), square(40, amplitude))
 
 
    @pulse.kernel
-   def mz(amplitude: float, q: Qudit):
+   def square_mz(amplitude: float, q: Qudit):
        return readout(get_readout_line(q), square(64, amplitude))
 
 
    device = pulse.quantum_system("transmon_surface17").replace(
-       mlir_definitions={"x": x, "mz": mz}
+       mlir_definitions={"x": square_x, "mz": square_mz}
    )
    print(device.mlir_definitions["mz"].splitlines()[-3].strip())
 
@@ -71,11 +71,15 @@ amplitudes are arguments of the shot:
 
 .. code-block:: python
 
+   x = device.gate("x")
+   mz = device.gate("mz")
+
+
    @pulse.kernel
    def shot(q, x_amplitude: float, readout_amplitude: float):
-       call("x", q, amplitude=x_amplitude)
-       if call("mz", q, amplitude=readout_amplitude):
-           call("x", q, amplitude=x_amplitude)
+       x(q, amplitude=x_amplitude)
+       if mz(q, amplitude=readout_amplitude):
+           x(q, amplitude=x_amplitude)
 
 When the correction starts
 --------------------------
@@ -150,5 +154,5 @@ Where to go next
 - :doc:`calibration_database_limits` runs these gates on controllers with
   limits and grids, where a call runs a copy of its function.
 - :doc:`measure_and_react` branches on a readout in a Python kernel.
-- :doc:`../user_guide/calibrations` documents ``call``: the lines a call
+- :doc:`../user_guide/calibrations` documents calls of a stored gate: the lines a call
   of a readout definition takes, and the measurements it returns.

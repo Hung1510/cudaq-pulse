@@ -238,13 +238,14 @@ them as it reads any program (:doc:`../user_guide/backend_program`).
 ------------------------------------
 
 The definitions are read by ``pulse.load``, by ``pulse.compile`` for a
-kernel that calls one with ``call`` (:doc:`../user_guide/calibrations`),
+kernel that calls one, ``cz = device.gate("cz")`` then ``cz(a, b, ...)``
+or ``call("cz", a, b, ...)`` (:doc:`../user_guide/calibrations`),
 and by a C++ host that calls ``makeCallee`` itself. A kernel's own gates
 come from the quantum system's calibrations in Python, by gate of
 ``pulse.gates`` (:doc:`../api/quantum_system_components`), and a compiled
 program writes the kernels it calls in place.
 
-A kernel's ``call("cz", a, b, amplitude=0.21)`` traces to one
+A kernel's ``cz(a, b, amplitude=0.21)`` traces to one
 ``pulse.call`` of the definition's name: its values in the definition's
 order, then the lines and tones of its qudits that the callee step takes
 for the lines the control system has, fetched as ``get_drive_line`` and

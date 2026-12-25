@@ -75,8 +75,8 @@ For people who tune up and characterize qubits.
 | [`24_pipelined_calibration.py`](24_pipelined_calibration.py) | Closed-loop calibration whose programs worker processes bind and export from one pickled compile, while the QPU runs the last batch | CPU, simulates |
 | [`25_precompiled_branches.py`](25_precompiled_branches.py) | Every next program of an adaptive experiment compiled ahead in worker processes, looked up by the check's outcome | CPU, simulates |
 | [`26_drift_following.py`](26_drift_following.py) | A background process recompiles on drift, by quantum system fingerprint; programs are swapped in between batches | CPU, simulates |
-| [`transmon/transmon_surface17_flux_cz.py`](transmon/transmon_surface17_flux_cz.py) | A flux CZ of one `transmon_surface17` pair as one calibration definition on both qudits' coupling lines, called by name: its phase corrections, its error as a CZ from the simulation's `gate_error`, and a sweep of its named values with `rebind` | CPU, simulates |
-| [`transmon/transmon_surface17_flux_cz_call.py`](transmon/transmon_surface17_flux_cz_call.py) | A flux CZ kept as a calibration definition, run from a kernel with `call`; values rebound by name | CPU |
+| [`transmon/transmon_surface17_flux_cz.py`](transmon/transmon_surface17_flux_cz.py) | A flux CZ of one `transmon_surface17` pair written as a kernel on both qudits' coupling lines, kept as a calibration definition and called by name; the same schedule and state as the library's CZ, its phase corrections, its error as a CZ from the simulation's `gate_error`, and a sweep of its named values with `rebind` | CPU, simulates |
+| [`transmon/transmon_surface17_flux_cz_call.py`](transmon/transmon_surface17_flux_cz_call.py) | A flux CZ kernel kept as a calibration definition, called from a shot with `cz = system.gate("cz")`; values rebound by name | CPU |
 
 ## Run feedback and error correction
 

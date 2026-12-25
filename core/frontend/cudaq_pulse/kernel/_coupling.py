@@ -784,6 +784,12 @@ def _require_declared(b: Any, reached: list[int | None]) -> None:
         controllers = None if system is None else system.controllers
     if any(q is None or q < 0 for q in reached):
         if controllers is None:
+            from .._calibration_definitions import DEFINING
+
+            if DEFINING.get():
+                # A definition's: the call that binds the qudits fetches the
+                # line of each (kernel/_definition_calls.py) and checks it.
+                return
             raise CompilationError(
                 "get_coupling_line(): the line of a qudit that a call binds (a parameter "
                 "annotated Qudit) is checked when the qudit is bound, which a kernel with no "

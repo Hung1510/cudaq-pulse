@@ -257,7 +257,7 @@ For people who tune up and characterize qubits. Run first:
 
    .. grid-item-card:: ``transmon/transmon_surface17_flux_cz_call.py``
 
-      A flux CZ kept in the calibrations of ``transmon_surface17``, run from a kernel with ``call`` beside a pulse written in place: a kernel argument and a number the call names rebound by name, and a length rebound
+      A flux CZ written as a kernel, kept in the calibrations of ``transmon_surface17`` and called by a name of its own, ``cz = system.gate("cz")``, beside a pulse written in place: the same schedule as the library's CZ, a kernel argument and a number the call names rebound by name, and a length rebound
 
       Source: :example:`transmon/transmon_surface17_flux_cz_call.py <transmon/transmon_surface17_flux_cz_call.py>`
 

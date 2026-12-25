@@ -31,36 +31,43 @@ The device's gates
 
 The device keeps three gates, each a square drive at the amplitude it
 takes: ``x``, 40 cycles on one qudit; ``both``, 40 cycles on two qudits at
-once; and ``late``, 16 cycles after a wait of one cycle. Each is a kernel.
+once; and ``late``, 16 cycles after a wait of one cycle. Each is a kernel,
+named for its pulse, and ``device.gate(name)`` gives the program each gate
+under a Python name of its own.
 
 .. code-block:: python
 
    import cudaq_pulse as pulse
    from cudaq_pulse import Qudit
-   from cudaq_pulse.ops import call, drive, get_drive_line, square, wait
+   from cudaq_pulse.ops import drive, get_drive_line, square, wait
 
 
    @pulse.kernel
-   def x(amplitude: float, q: Qudit):
+   def square_40(amplitude: float, q: Qudit):
        drive(get_drive_line(q), square(40, amplitude))
 
 
    @pulse.kernel
-   def both(amplitude: float, a: Qudit, b: Qudit):
+   def square_40_pair(amplitude: float, a: Qudit, b: Qudit):
        drive(get_drive_line(a), square(40, amplitude))
        drive(get_drive_line(b), square(40, amplitude))
 
 
    @pulse.kernel
-   def late(amplitude: float, q: Qudit):
+   def square_16_late(amplitude: float, q: Qudit):
        line = get_drive_line(q)
        wait(line, 1)
        drive(line, square(16, amplitude))
 
 
    device = pulse.quantum_system("transmon_surface17").replace(
-       mlir_definitions={"x": x, "both": both, "late": late}
+       mlir_definitions={
+           "x": square_40, "both": square_40_pair, "late": square_16_late
+       }
    )
+   x = device.gate("x")
+   both = device.gate("both")
+   late = device.gate("late")
    print(device.clock_ghz)
 
 .. code-block:: text
@@ -81,8 +88,8 @@ drives:
 
    @pulse.kernel
    def shot(q0, q1, amplitude: float):
-       call("both", q0, q1, amplitude=amplitude)
-       call("x", q1, amplitude=amplitude)
+       both(q0, q1, amplitude=amplitude)
+       x(q1, amplitude=amplitude)
 
 
    def run(kernel, control_system=None, schedule="asap"):
@@ -148,8 +155,8 @@ shot applies ``late`` to qudit 0, then ``x``:
 
    @pulse.kernel
    def late_shot(q0, q1, amplitude: float):
-       call("late", q0, amplitude=amplitude)
-       call("x", q0, amplitude=amplitude)
+       late(q0, amplitude=amplitude)
+       x(q0, amplitude=amplitude)
 
 
    def one_controller(clock_ghz):
