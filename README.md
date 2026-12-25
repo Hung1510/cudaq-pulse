@@ -28,6 +28,49 @@ and installs on its own, without CUDA-Q. The
 [documentation](https://nvidia.github.io/cudaq-pulse/) covers the tutorials,
 user guide and API reference.
 
+Read the announcement:
+[Introducing CUDA-Q Pulse](https://nvidia.github.io/cuda-quantum/blogs/blog/2026/11/16/introducing-cudaq-pulse/).
+
+## Get started in 2 minutes
+
+```bash
+pip install cudaq-pulse
+```
+
+Write a pulse kernel, compile it for a shipped 17-qubit transmon system, and
+simulate it on your CPU:
+
+```python
+import cudaq_pulse as pulse
+
+
+@pulse.kernel
+def rabi(qudit, amplitude: float):
+    flip = gaussian(duration=32 * pulse.ns, amplitude=amplitude, sigma=8 * pulse.ns)
+    drive(get_drive_line(qudit), flip)
+
+
+qubit = pulse.quantum_system("transmon_surface17").qudits[0]
+print("length:", rabi.lower(qubit, 0.16).duration)  # compiled and scheduled
+result = pulse.simulate(rabi, qubit, 0.16)  # simulated on the CPU
+print("populations:", [round(p, 3) for p in result.level_populations(qubit)])
+```
+
+It prints the length of the scheduled program and the populations of the
+qubit's lowest three levels after the pulse:
+
+```text
+length: 32 ns
+populations: [0.026, 0.973, 0.001]
+```
+
+Next: [Getting Started](https://nvidia.github.io/cudaq-pulse/getting_started.html)
+and the [documentation](https://nvidia.github.io/cudaq-pulse/), with
+tutorials by use case, the user guide and the API reference.
+
+If CUDA-Q Pulse is useful to you, a ⭐ on
+[GitHub](https://github.com/NVIDIA/cudaq-pulse) helps others find it.
+
 ## Highlights and Key Features
 
 `cudaq-pulse` lets developers write pulses, measurements and the real-time

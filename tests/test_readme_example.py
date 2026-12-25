@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""The README's quick example and the getting-started Hello World run.
+"""The README's examples and the getting-started Hello World run.
 
-Both run as a reader would run them, in a fresh namespace. The README's
-example is the Hello World kernel: it prints the schedule that the README
+They run as a reader would run them, in a fresh namespace. The README's
+"Get started in 2 minutes" block prints what the README shows after it. Its
+quick example is the Hello World kernel: it prints the schedule that the README
 and Getting Started both show, then the outcome of one simulated shot, a
 level of its transmon. The Hello World of Getting Started
 prints the schedule and the sweep its output blocks show, and the
@@ -42,11 +43,22 @@ def _cudaq_pulse_opt_on_path(monkeypatch):
     monkeypatch.delenv("CUDAQ_PULSE_QUANTUM_SYSTEM", raising=False)
 
 
-def _first_python_fence(text: str) -> str:
-    """The first block fenced with three backticks and ``python``."""
-    match = _PYTHON_FENCE.search(text)
-    assert match is not None, "no ```python block found"
+def _python_fence_under(text: str, heading: str) -> str:
+    """The first block fenced with three backticks and ``python`` under the
+    section *heading*."""
+    match = _PYTHON_FENCE.search(text, text.index(f"\n{heading}\n"))
+    assert match is not None, f"no ```python block under {heading!r}"
     return match.group(1)
+
+
+@pytest.mark.skipif(not _README.is_file(), reason="needs the source tree's README.md")
+def test_the_readme_get_started_block_prints_what_it_shows(capsys):
+    readme = _README.read_text()
+    code = _python_fence_under(readme, "## Get started in 2 minutes")
+    exec(compile(code, "README.md, get started", "exec"), {"__name__": "readme_get_started"})
+    fence = _TEXT_FENCE.search(readme, readme.index(code) + len(code))
+    assert fence is not None, "no ```text block after the get-started block"
+    assert capsys.readouterr().out.splitlines() == fence.group(1).splitlines()
 
 
 @pytest.mark.skipif(
@@ -55,7 +67,7 @@ def _first_python_fence(text: str) -> str:
 )
 def test_the_readme_quick_example_runs(capsys):
     readme = _README.read_text()
-    code = _first_python_fence(readme)
+    code = _python_fence_under(readme, "## Quick example")
     namespace: dict = {"__name__": "readme_quick_example"}
     exec(compile(code, "README.md, quick example", "exec"), namespace)
     lines = capsys.readouterr().out.splitlines()

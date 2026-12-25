@@ -5,6 +5,9 @@
 Getting Started
 ===============
 
+.. meta::
+   :description: Install CUDA-Q Pulse with pip, write a first @pulse.kernel, compile it and print the timed pulse program a quantum controller would run.
+
 .. note::
 
    CUDA-Q Pulse is a research preview: expect bugs and incompatible changes

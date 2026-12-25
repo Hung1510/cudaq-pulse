@@ -5,6 +5,9 @@ Everyone taking part in the project follows the
 ask questions and report bugs; report security vulnerabilities as described
 in [SECURITY.md](SECURITY.md), not in an issue.
 
+If CUDA-Q Pulse is useful to you, a star on
+[GitHub](https://github.com/NVIDIA/cudaq-pulse) helps others find it.
+
 ## Taking an issue
 
 Issues ready for outside contributors come in three tiers:
