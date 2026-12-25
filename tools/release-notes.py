@@ -11,10 +11,15 @@ which must be dated. A pre-release (``X.Y.Z{a,b,rc}N``) takes the section of
 the release it precedes, ``## [X.Y.Z]``, dated or ``- Unreleased``. The
 section must not be empty. Exits 1 with a message otherwise, so a release is
 never published with empty notes.
+
+A pre-release of the top, undated section also takes the entries still in
+``changelog.d/``, as ``tools/changelog.py fold`` would put them there. A
+final release's section is dated, and ``fold --date`` has folded them.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -24,9 +29,31 @@ _HEADING = re.compile(r"^## \[(?P<version>[^\]]+)\](?:\s+-\s+(?P<date>.+?))?\s*$
 _LINK_REFERENCE = re.compile(r"^\[[^\]]+\]:\s")
 
 
-def release_notes(version: str, changelog: str) -> str:
+def _changelog_tool():
+    path = Path(__file__).resolve().with_name("changelog.py")
+    spec = importlib.util.spec_from_file_location("changelog_tool", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def release_notes(
+    version: str, changelog: str, fragments: list[tuple[str, str]] | None = None
+) -> str:
     base = re.sub(r"(a|b|rc)\d+$", "", version)
     prerelease = base != version
+    top = next(
+        (_HEADING.match(line) for line in changelog.splitlines() if _HEADING.match(line)), None
+    )
+    if (
+        fragments
+        and prerelease
+        and top
+        and top.group("version") == base
+        and top.group("date") == "Unreleased"
+    ):
+        changelog = _changelog_tool().fold(changelog, fragments)
     sections: dict[str, tuple[str | None, list[str]]] = {}
     current: list[str] | None = None
     for line in changelog.splitlines():
@@ -65,7 +92,8 @@ def main() -> int:
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        notes = release_notes(args[0], _CHANGELOG.read_text())
+        fragments = _changelog_tool().read_fragments(_CHANGELOG.parent)
+        notes = release_notes(args[0], _CHANGELOG.read_text(), fragments)
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
