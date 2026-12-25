@@ -3828,6 +3828,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   so its pulses barely moved it. It now takes the 0-1 and 1-2 frequencies
   as arguments and drives a pi pulse at each. The example simulates it and
   checks that the qudit ends in level 2.
+
 - **A classical function's `submit()` takes `pulse.Bits` as the list it is.**
   `decode.submit(pulse.Bits([m]))` was refused with "pass a list" where the
   parameter is `pulse.Bits` or another list of no stated length, though one
