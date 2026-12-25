@@ -75,6 +75,11 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   included. `CUDAQ_PULSE_QUANTUM_SYSTEM` takes the path too, so a process the
   script starts gets the same system. A file that is missing or has problems
   is a launcher error that says so (#1179).
+- **`transmon_lattice` and `atom_array` publish `X` and `X90`.**
+  `get_calibration(pulse.gates.X)` now works on every qudit of both, in every
+  topology, so a kernel that asks for the pi pulse runs on them (#1183).
+  Their fingerprints change, since a fingerprint covers the calibrations.
+
 - **The control-electronics tutorial shows a parameter sweep.** "Sweep a
   value" compiles a kernel once, binds and exports each point, and shows that
   only the drive's gain changes between two points (#1180).
@@ -97,9 +102,9 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   measurement, and each then branches and draws its shots as its own
   simulation does; every member's result is its simulation alone, to rounding.
   The GPU backend, readout models, expectations, classical calls, coupling
-  lines, trajectory models, members whose values set a length and a register
-  of more than 4 levels without `dt_ns` (whose steps adapt to each member's
-  state) simulate the members one by one, with the same results. A call with
+  lines, trajectory models and a register of more than 4 levels without
+  `dt_ns` (whose steps adapt to each member's state) simulate the members
+  one by one, with the same results. A call with
   no swept argument returns a `SimulationResult` as before, and does no work
   for a sweep. Type checkers see the same from the argument types:
   `pulse.simulate` is overloaded on the kernel's parameters (`Kernel[P]`, for
@@ -114,6 +119,20 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   tutorials and examples that looped over a value now sweep it.
   `benchmarks/simulation/sweep_batching.py` times a sweep against a loop of
   single calls on registers of dimension 3 to 27.
+- **A sweep of a wait evolves its members together.** In a T1, Ramsey or
+  echo sweep each member's program has a length of its own, so its members
+  were simulated one by one, as slowly as a loop of calls. Now they share
+  the pulses before their first wait, take each wait by one exact
+  propagator per length, and step the pulses after it together, one
+  integrator step for all of them. A register of at most 4 levels keeps
+  the propagators of its pulses from call to call, and there a sweep of
+  waits alone uses those. A Ramsey sweep of 20 to 40 waits on two
+  transmons takes between a fifth and a third of the loop's time, and
+  every member's result is still its simulation alone, to rounding. A grid
+  of waits and amplitudes runs the same way; members whose pulses differ
+  in length do not share a step. The sweep benchmark has a wait sweep,
+  `--registers 2q-wait`.
+
 - **`pulse.electronics`: control hardware composed from parts.** Sequencers,
   DACs and ADCs, `Tones` banks, waveform `Memory`, a `FineDelay`, a
   `Discriminator`, a `Reference` clock and `DigitalLink`s make `Output` and
@@ -3876,6 +3895,14 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   now report when a file is empty or contains only whitespace.
   Invalid JSON in `.toml`, `.yaml` and `.yml` files now includes
   a reminder that quantum system files must contain JSON (#1162).
+
+- **`custom()` refuses a NumPy complex envelope instead of dropping its
+  imaginary part.** An envelope that returned a `numpy.complex128`, such as
+  `0.1 * np.exp(1j * ...)`, was read through its `__float__`, so the
+  imaginary part was discarded with only NumPy's `ComplexWarning` and the
+  program compiled with a real envelope the writer did not ask for. It now
+  raises the same "complex envelopes are not supported yet" error as a
+  Python `complex`.
 
 - **Example 13 centres each Uhrig pulse on its time t_j.** Each pulse of
   `uhrig_dd` ended at t_j, so every centre was half a pulse early and the
