@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Throwaway (reverted next commit): which larger runner labels this
+# repository can use for the perf-gate pair.
+name: runner-probe
+on:
+  push:
+    branches: [ci/perf-gate-time]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [linux-amd64-cpu16, linux-amd64-cpu8, ubuntu-24.04-16core, ubuntu-latest-16-cores]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - run: nproc; grep -m1 "model name" /proc/cpuinfo; docker version --format '{{.Server.Version}}' || true
