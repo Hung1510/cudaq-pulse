@@ -3826,6 +3826,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   Constructing the register now raises `InvalidValueError` naming both
   systems. Previously, a kernel could report two qudits with the same
   index as a duplicate even though they belonged to different systems.
+
 - **A classical function's `submit()` takes `pulse.Bits` as the list it is.**
   `decode.submit(pulse.Bits([m]))` was refused with "pass a list" where the
   parameter is `pulse.Bits` or another list of no stated length, though one
