@@ -344,7 +344,7 @@ def test_the_base_is_built_at_one_path_with_a_compiler_cache_of_its_own():
         "",
     ]
     assert "id: base\n" in base
-    assert '"built=$([ "$kind" = native-base ] && echo true || echo false)"' in base
+    assert '"built=$([ -d /tmp/perf-gate-base ] && echo true || echo false)"' in base
     assert 'ccache --evict-older-than "$(( $(date +%s) - START + 60 ))s"' in base
     # The perf-gate job keeps its own cache as before.
     assert "          key: perf-gate\n" in gate and "also:" not in gate

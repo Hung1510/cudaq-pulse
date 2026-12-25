@@ -2641,6 +2641,17 @@ def test_the_base_job_builds_the_base_in_the_folder_it_is_given(repo, tmp_path, 
         assert record["kind"] == "native-base" and record["counts"] == {"c": [10.0, {}]}
         _tree_as_it_was(repo.root, pythonpath, fixed)
     assert built[0] == fixed / "base-tree"
+    # The folder is made only to build the base in (CI saves the base's
+    # compiler cache when it exists).
+    assert fixed.is_dir() and not any(fixed.iterdir())
+    # A base the gate refuses to build is not built, and makes no folder.
+    repo(**{"benchmarks__perf_gate__cases.py": "# changed\n"})
+    refused = tmp_path / "refused"
+    why = gate.measure_base_only(
+        base, sys.executable, str(pythonpath), 2, environment, tmp_path / "out", refused
+    )
+    assert why.startswith("the change touches benchmarks/perf_gate/cases.py")
+    assert not refused.exists() and len(built) == 2
     assert built[1].name == "base-tree" and built[1].parent.name.startswith("perf-gate-")
     assert not built[1].parent.exists()
 

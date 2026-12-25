@@ -676,11 +676,9 @@ jobs:
             uv run --no-sync python tools/perf-gate.py --base-commit "$base" --base-only perf-gate/base \
               --base-dir /tmp/perf-gate-base
           fi
-          # Whether the base was built here (the record's kind), and so
-          # whether the cache has new objects to save.
-          kind="$(python3 -c 'import json; print(json.load(open("perf-gate/base/base.json"))["kind"])' \
-            2> /dev/null || true)"
-          echo "built=$([ "$kind" = native-base ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # Whether the base was built here (perf-gate.py makes the folder
+          # only to build it in), and so whether the cache has new objects.
+          echo "built=$([ -d /tmp/perf-gate-base ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       # What goes back is what this build used or made: the perf-gate job's
       # objects it did not use stay in that job's cache (ccache marks a hit
       # as used), so this one does not grow by them on every save.
