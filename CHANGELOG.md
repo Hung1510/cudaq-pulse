@@ -120,6 +120,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   of waits and amplitudes runs the same way; members whose pulses differ
   in length do not share a step. The sweep benchmark has a wait sweep,
   `--registers 2q-wait`.
+
 - **`pulse.electronics`: control hardware composed from parts.** Sequencers,
   DACs and ADCs, `Tones` banks, waveform `Memory`, a `FineDelay`, a
   `Discriminator`, a `Reference` clock and `DigitalLink`s make `Output` and
