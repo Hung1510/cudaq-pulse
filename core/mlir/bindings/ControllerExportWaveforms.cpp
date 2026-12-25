@@ -3,7 +3,9 @@
 
 #include "ControllerExportWaveforms.h"
 
+#include "FloatChars.h"
 #include "cudaq-pulse/Runtime/WaveformCallback.h"
+#include "llvm/ADT/StringRef.h"
 
 #include <algorithm>
 #include <charconv>
@@ -146,11 +148,11 @@ std::string nameRepr(const Value &tree) {
 
 double roundedSample(double value) {
   char buffer[32];
-  const auto text = std::to_chars(buffer, buffer + sizeof(buffer), value,
-                                  std::chars_format::fixed, 12);
+  const auto text = decimalChars(buffer, buffer + sizeof(buffer), value,
+                                 std::chars_format::fixed, 12);
   double rounded = 0.0;
-  const auto read = std::from_chars(buffer, text.ptr, rounded);
-  if (text.ec != std::errc() || read.ec != std::errc())
+  if (text.ec != std::errc() ||
+      llvm::StringRef(buffer, text.ptr - buffer).getAsDouble(rounded))
     throw std::invalid_argument("cannot round a controller waveform sample");
   return rounded;
 }
@@ -359,8 +361,8 @@ private:
 
 std::string shortFloat(double value) {
   char text[32];
-  const auto written = std::to_chars(text, text + sizeof(text), value,
-                                     std::chars_format::general, 6);
+  const auto written = decimalChars(text, text + sizeof(text), value,
+                                    std::chars_format::general, 6);
   if (written.ec != std::errc())
     throw std::invalid_argument("could not format controller sample count");
   return std::string(text, written.ptr);
