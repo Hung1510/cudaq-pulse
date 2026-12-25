@@ -2456,9 +2456,10 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   That module allocates its own qudits with `pulse.qudit_alloc`, and
   loading it with `qudits=` said only "takes 0 qudit(s), and 2 were
   given". It now says the function allocates its own qudits and to load
-  `program.generic.mlir()`, whose function takes them as arguments. A
-  count that does not match reads "takes 2 qudits, and 1 was given"
-  (#1174).
+  the `program.generic.mlir()` of a kernel whose qudit parameters are
+  annotated `pulse.Qudit`, whose function takes them as arguments: without
+  the annotation, the generic module allocates them too. A count that does
+  not match reads "takes 2 qudits, and 1 was given" (#1174, #1289).
 - **`pulse.simulate` refuses an array, list or tuple for an `int` parameter
   with `InvalidTypeError` naming the parameter.** Before, passing an array
   or list to an `int` parameter (such as `idle_cycles: int`) bypassed sweep
