@@ -75,6 +75,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   `get_calibration(pulse.gates.X)` now works on every qudit of both, in every
   topology, so a kernel that asks for the pi pulse runs on them (#1183).
   Their fingerprints change, since a fingerprint covers the calibrations.
+
 - **`pulse.simulate` sweeps: an array for a `float` parameter simulates the
   program once per value, in one call.** `pulse.simulate(rabi, qubit,
   np.linspace(0, 0.4, 41))` compiles the kernel once, binds each member's
