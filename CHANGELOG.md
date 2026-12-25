@@ -2385,6 +2385,12 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Changed
 
+- **`examples/20_adaptive_calibration.py` asserts what it prints.** The
+  binary search's branch probabilities sum to 1 and its mean estimate lies
+  between the prior and the true detuning; the drift tracker finds the T1
+  state in every block and follows the frequency within 30 kHz (rms); and
+  the final check's simulated P(1) is within 0.05 of the value from the true
+  T1, so a change that broke them fails `tests/test_examples.py` (#1295).
 - **The docs and examples write every program as a kernel.** The four
   calibration-database tutorials, the calibrations guide and the flux CZ
   examples call the device's gates from a `@pulse.kernel` with `call`, and
