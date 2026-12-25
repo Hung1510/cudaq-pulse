@@ -583,10 +583,11 @@ class QuantumSystem:
             self._line_tones = self._dressed_line_tones  # type: ignore[method-assign]
         else:
             self.frequencies: Mapping[int, float] = target.frequencies
-            # A variant with couplings reads its tones through the dressed
-            # method (__init__): it keeps that none are dressed, so that
-            # reading costs no __getattr__.
-            if "_line_tones" in self.__dict__:
+            # Couplings that move no frequency: kept, so a variant, whose
+            # tones go through the dressed method (__init__), reads None
+            # without __getattr__. Not read through self.__dict__, which
+            # would make every system's attributes dict lookups.
+            if target.couplings:
                 self._dressed = None
         self.fingerprint = _fingerprint(target, layout, self.calibration)
         # What equality compares: the fingerprint alone without a control
