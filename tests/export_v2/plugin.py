@@ -97,6 +97,7 @@ def compare_values(expected, actual, path=()):
 
 def install(mode, directory, report=None):
     from cudaq_pulse import controller
+    from cudaq_pulse._errors import UnsupportedError
 
     public_export = controller.export
     seen = set()
@@ -108,7 +109,14 @@ def install(mode, directory, report=None):
 
     @wraps(public_export)
     def export(lowered, sample_rate_ghz=None, controller=None, version=1):
-        program = public_export(lowered, sample_rate_ghz, controller, version)
+        try:
+            program = public_export(lowered, sample_rate_ghz, controller, version)
+        except UnsupportedError as refusal:
+            if shadow and version == 2:
+                with pytest.raises(type(refusal)) as shadow_refusal:
+                    native_export(lowered, sample_rate_ghz, controller)
+                assert str(refusal) == str(shadow_refusal.value)
+            raise
         if version != 2:
             return program
         payload = canonical(program)
@@ -122,6 +130,7 @@ def install(mode, directory, report=None):
                 native = native_export(lowered, sample_rate_ghz, controller)
                 compare_values(program, native)
                 assert program == native, "format /2 dictionaries differ"
+                assert list(program) == list(native), "format /2 field order differs"
             assert controller_export_v2_canonical(native) == payload, (
                 "format /2 canonical bytes differ"
             )
