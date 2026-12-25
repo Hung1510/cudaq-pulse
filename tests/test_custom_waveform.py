@@ -198,11 +198,13 @@ def test_an_envelope_that_raises_is_named_with_the_time(qudit):
 
     with pytest.raises(CompilationError) as info:
         bad.lower(qudit)
+    cause = info.value.__cause__
+    assert isinstance(cause, ZeroDivisionError)
+    # Python words the cause itself, and 3.14 changed the words.
     assert str(info.value) == (
-        "custom(): the envelope ramp raised ZeroDivisionError at t=39.5: float division by zero"
+        f"custom(): the envelope ramp raised ZeroDivisionError at t=39.5: {cause}"
     )
     assert info.value.code == "invalid_waveform"
-    assert isinstance(info.value.__cause__, ZeroDivisionError)
 
 
 @pytest.mark.parametrize(
