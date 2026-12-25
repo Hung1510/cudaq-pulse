@@ -3892,6 +3892,13 @@ and a release folds those files into the top section, the next release's
 
 ### Fixed
 
+- **Example 06 drives the transitions of its qudit.** `sideband_modulation`
+  in `examples/06_phase_frequency_control.py` set its tone to 5.0 and
+  5.15 GHz, more than 1 GHz from both transitions of the qudit it runs on,
+  so its pulses barely moved it. It now takes the 0-1 and 1-2 frequencies
+  as arguments and drives a pi pulse at each. The example simulates it and
+  checks that the qudit ends in level 2.
+
 - **`custom()` refuses a NumPy complex envelope instead of dropping its
   imaginary part.** An envelope that returned a `numpy.complex128`, such as
   `0.1 * np.exp(1j * ...)`, was read through its `__float__`, so the
