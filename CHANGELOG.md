@@ -3728,6 +3728,12 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Fixed
 
+- **Clearer errors for empty and non-JSON quantum system files.**
+  `QuantumSystem.load` and `python -m cudaq_pulse.doctor --system`
+  now report when a file is empty or contains only whitespace.
+  Invalid JSON in `.toml`, `.yaml` and `.yml` files now includes
+  a reminder that quantum system files must contain JSON (#1162).
+
 - **A kept loop no longer uses a value a round took away.** A name
   deleted in a loop body (`if m: del z`), then read in the next round,
   was read kept and at the default `unroll_threshold` with the value it

@@ -1949,9 +1949,17 @@ def _from_file(path: str | os.PathLike[str]) -> QuantumSystem:
     try:
         data = json.loads(text)
     except json.JSONDecodeError as error:
-        problem = Problem(
-            f"not valid JSON: {error.msg}", file=file, line=error.lineno, column=error.colno
-        )
+        message = f"not valid JSON: {error.msg}"
+        line, column = error.lineno, error.colno
+        if not text.strip():
+            message = (
+                "the file is empty; a quantum system file is a JSON object, "
+                'as {"name": "transmon_surface17"}'
+            )
+            line = column = 1
+        elif file.endswith((".toml", ".yaml", ".yml")):
+            message += "; a quantum system file is JSON, whatever its extension"
+        problem = Problem(message, file=file, line=line, column=column)
         raise QuantumSystemDefinitionError(
             f"1 problem in quantum system file {file}", problems=[problem]
         ) from error
