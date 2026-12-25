@@ -483,6 +483,46 @@ def test_a_list_parameter_takes_a_list_as_one_value_and_sweeps_an_array_of_lists
     _assert_members(sweep, [pulse.simulate(train, q, list(row)) for row in lists])
 
 
+def test_arguments_by_name_simulate_as_by_position():
+    """A keyword that names a kernel parameter goes to it, as kernel.lower takes
+    it, and an array given by name sweeps as one given by position."""
+    qubit = _qubit()
+    by_position = pulse.simulate(chevron, qubit, 0.1, 2e6)
+    for by_name in (
+        pulse.simulate(chevron, qubit, 0.1, detuning_hz=2e6),
+        pulse.simulate(chevron, qudit=qubit, amplitude=0.1, detuning_hz=2e6),
+    ):
+        assert np.abs(by_name.density_matrix - by_position.density_matrix).max() <= _ROUNDING
+    amplitudes = np.linspace(0.0, 0.32, 3)
+    sweep = pulse.simulate(chevron, qubit, amplitude=amplitudes, detuning_hz=2e6)
+    _assert_members(sweep, [pulse.simulate(chevron, qubit, a, 2e6) for a in amplitudes])
+
+
+def test_a_keyword_that_is_neither_an_option_nor_a_parameter_is_refused():
+    with pytest.raises(
+        pulse.InvalidValueError,
+        match=r"simulate\(\) has no option 'shots' and rabi\(\) no parameter 'shots'; "
+        r"did you mean shots_count=\?",
+    ):
+        pulse.simulate(rabi, _qubit(), 0.16, shots=100)
+
+
+@pulse.kernel
+def seeded(qudit, seed: float):
+    drive(get_drive_line(qudit), gaussian(32 * pulse.ns, seed, 8 * pulse.ns))
+
+
+def test_a_parameter_named_like_an_option_is_given_by_position():
+    """seed= is simulate's option even when the kernel has a parameter named
+    seed; the kernel's own seed is reached by position."""
+    qubit = _qubit()
+    plain = pulse.simulate(seeded, qubit, 0.16)
+    with_option = pulse.simulate(seeded, qubit, 0.16, seed=3, shots_count=4)
+    assert np.abs(with_option.density_matrix - plain.density_matrix).max() <= _ROUNDING
+    with pytest.raises(TypeError, match="seed"):
+        pulse.simulate(seeded, qubit, seed=3)
+
+
 def test_which_arguments_sweep():
     q = _qubit()
     # A list or a tuple of numbers for a float parameter sweeps it.

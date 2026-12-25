@@ -5,9 +5,11 @@ All notable changes to cudaq-pulse are recorded here. The format follows
 the [versioning policy](CONTRIBUTING.md#versioning-and-stability): while the
 major version is 0, a minor release may break the API.
 
-Each GitHub release takes its notes from the section for its version, so
-every change worth telling users about goes in the top section, the next
-release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
+Each GitHub release takes its notes from the section for its version. A
+pull request does not edit this file: every change worth telling users about
+gets a file of its own in `changelog.d/` in the pull request that makes it,
+and a release folds those files into the top section, the next release's
+`## [X.Y.Z] - Unreleased` (`changelog.d/README.md`).
 
 ## [0.2.0] - Unreleased
 
@@ -2424,6 +2426,18 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   keep the default step, and so does a `simulate` a classical handler
   calls unless it is given one itself (#969).
 
+- **`pulse.simulate` takes a kernel's arguments by name.** A keyword that
+  names a parameter of the kernel goes to it, as `kernel.lower` takes it:
+  `pulse.simulate(rabi, qubit, amplitude=0.16)`, and an array given by name
+  sweeps as one given by position, so `pulse.simulate(chevron, qubit,
+  amplitude=a, detuning_hz=d)` names the swept parameter. The options of
+  `simulate` keep their names; a kernel parameter named like one is given by
+  position. A keyword that is neither raises `InvalidValueError` naming the
+  closest option or parameter (`shots=` asks `did you mean shots_count=?`).
+  The typed overloads take a kernel's arguments by position only, so a type
+  checker still flags a misspelled option; a call that names a kernel
+  argument runs but does not type-check.
+
 ### Changed
 
 - **Example 22 asserts what it shows of runtime qudits.** Each program drives
@@ -3890,8 +3904,12 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Fixed
 
-- **`replace_idle` fills the windows of a kept inner loop** when the loop
-  around it drives the qudit and has no `sync` of its own (#1186).
+- **Example 06 drives the transitions of its qudit.** `sideband_modulation`
+  in `examples/06_phase_frequency_control.py` set its tone to 5.0 and
+  5.15 GHz, more than 1 GHz from both transitions of the qudit it runs on,
+  so its pulses barely moved it. It now takes the 0-1 and 1-2 frequencies
+  as arguments and drives a pi pulse at each. The example simulates it and
+  checks that the qudit ends in level 2.
 
 - **`custom()` refuses a NumPy complex envelope instead of dropping its
   imaginary part.** An envelope that returned a `numpy.complex128`, such as
@@ -3917,6 +3935,13 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   `AssertionError: no fetch of ('0_1', 'get_coupling_line') in the log`: the
   line is now fetched again after the `if` as a qudit's line is, and the
   program schedules as one that fetches the line before the `if` (#1310).
+- **An exception raised by a `custom()` envelope says where it came from.**
+  An envelope that raised while it was sampled left the trace as its bare
+  exception, such as `ZeroDivisionError: float division by zero`. It is now
+  a `CompilationError` that names the function and the time, with the
+  original exception as its `__cause__`; errors cudaq-pulse raises itself
+  pass through as before (#1273).
+
 - **`pulse.load` refuses a module nested too deep instead of crashing.**
   Text nested 5,000 levels deep ended the process with a segmentation
   fault, since MLIR's parser recurses once per level, and so did a type

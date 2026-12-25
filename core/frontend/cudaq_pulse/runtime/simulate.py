@@ -1620,6 +1620,7 @@ def simulate(
     quantum_system: Any = None,
     branches: BranchCoverage | str = BranchCoverage.ALL,
     iq: bool = False,
+    **kwargs: Any,
 ) -> SimulationResult | SweepResult:
     """Simulate one kernel call on the quantum system it is compiled for.
 
@@ -1677,6 +1678,16 @@ def simulate(
         other parameters. For a module with run-time parameters, their
         values, in the order of ``program.parameters``. An array for a
         ``float`` parameter (any of a module's) sweeps it.
+    kwargs:
+        For a kernel, its arguments by name, bound as ``kernel.lower`` binds
+        them; an array for a ``float`` parameter sweeps it, as one given by
+        position does. The options below keep their names: a kernel
+        parameter named like one (``seed``, ``levels``, ...) is given by
+        position. A keyword-only parameter of the kernel keeps its default.
+        A keyword that is neither an option nor a parameter of the kernel
+        raises ``InvalidValueError``, naming the closest of them. The typed
+        signature takes a kernel's arguments by position only, so a call
+        that names one runs but does not type-check.
     levels:
         Levels per qudit. By default each qudit has the levels its quantum system's
         simulation model declares for it (``QuantumSystem.model``; 3 for
@@ -1871,6 +1882,8 @@ def simulate(
             # Named for simulate(), which the user called, not the bind()
             # it calls (a sweep's members bind too).
             raise _bind_count_error(program.parameters, args, caller="simulate()")
+        if kwargs:
+            args = _named_arguments(program, args, kwargs)
         for value in args:
             # A list, a tuple or an array may sweep a float parameter
             # (runtime._sweep); any other argument is one value.
@@ -2001,6 +2014,46 @@ _ORIGIN_OPTIONS = (
 # The kind a kernel gives a list[float] parameter (kernel._kernel._VECTOR),
 # named here so that a call does not import it.
 _LIST_KIND = 1
+
+
+def _named_arguments(
+    program: Any, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> tuple[Any, ...]:
+    """The arguments of ``simulate(program, *args, **kwargs)`` by position: a
+    keyword that names a parameter of the kernel goes to it, as
+    ``kernel.lower`` takes it. An option of ``simulate`` keeps its name, so a
+    kernel parameter named like one is given by position."""
+    from ..kernel._kernel import CompiledKernel, Kernel
+
+    kernel = program.kernel if isinstance(program, CompiledKernel) else program
+    if not isinstance(kernel, Kernel):
+        name = next(iter(kwargs))
+        raise InvalidValueError(
+            f"simulate() has no option {name!r}; a compiled module takes the values of its "
+            "parameters by position, in the order of program.parameters"
+        )
+    parameters = kernel.__signature__.parameters
+    for name in kwargs:
+        parameter = parameters.get(name)
+        if parameter is None or parameter.kind is parameter.VAR_KEYWORD:
+            options = list(simulate.__kwdefaults__ or ())
+            close = _closest(name, [*options, *parameters])
+            hint = f"; did you mean {close}=?" if close else ""
+            raise InvalidValueError(
+                f"simulate() has no option {name!r} and {kernel.__name__}() no parameter "
+                f"{name!r}{hint}"
+            )
+        if parameter.kind is parameter.KEYWORD_ONLY:
+            raise InvalidValueError(
+                f"simulate() gives {kernel.__name__}() its arguments by position, so its "
+                f"keyword-only parameter {name!r} keeps its default"
+            )
+    try:
+        bound = kernel.__signature__.bind(*args, **kwargs)
+    except TypeError as error:
+        raise InvalidValueError(f"{kernel.__name__}(): {error}") from None
+    bound.apply_defaults()
+    return bound.args
 
 
 def _may_sweep(program: Any, args: tuple[Any, ...]) -> bool:
