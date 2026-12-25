@@ -3765,6 +3765,12 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Fixed
 
+- **Example 06 drives the transitions of its qudit.** `sideband_modulation`
+  in `examples/06_phase_frequency_control.py` set its tone to 5.0 and
+  5.15 GHz, more than 1 GHz from both transitions of the qudit it runs on,
+  so its pulses barely moved it. It now takes the 0-1 and 1-2 frequencies
+  as arguments and drives a pi pulse at each. The example simulates it and
+  checks that the qudit ends in level 2.
 - **Names a loop body rebinds compile kept as they compile written out.**
   Four shapes failed kept, or at the default `unroll_threshold`, while
   the same program written out compiled:
