@@ -3876,6 +3876,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   now report when a file is empty or contains only whitespace.
   Invalid JSON in `.toml`, `.yaml` and `.yml` files now includes
   a reminder that quantum system files must contain JSON (#1162).
+
 - **Example 13 centres each Uhrig pulse on its time t_j.** Each pulse of
   `uhrig_dd` ended at t_j, so every centre was half a pulse early and the
   sequence was not symmetric about its middle.
