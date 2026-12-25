@@ -583,6 +583,11 @@ class QuantumSystem:
             self._line_tones = self._dressed_line_tones  # type: ignore[method-assign]
         else:
             self.frequencies: Mapping[int, float] = target.frequencies
+            # A variant with couplings reads its tones through the dressed
+            # method (__init__): it keeps that none are dressed, so that
+            # reading costs no __getattr__.
+            if "_line_tones" in self.__dict__:
+                self._dressed = None
         self.fingerprint = _fingerprint(target, layout, self.calibration)
         # What equality compares: the fingerprint alone without a control
         # system, so comparing such quantum systems costs one string comparison.
@@ -595,9 +600,10 @@ class QuantumSystem:
     def _dress(self) -> None:
         target = self._description
         dressed = dressed_frequencies(target)
+        # The dressed table first: another thread that sees the frequencies
+        # stored reads it, and must not read None in between.
+        self._dressed = dressed
         self.frequencies = target.frequencies if dressed is None else dressed
-        if dressed is not None:
-            self._dressed = dressed
 
     def _frequency_arrays(self) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         if self._arrays is None:

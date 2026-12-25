@@ -7,6 +7,7 @@ which the Hamiltonian keeps bare."""
 from __future__ import annotations
 
 import math
+import sys
 import warnings
 
 import cudaq_pulse as pulse
@@ -126,6 +127,42 @@ def test_building_a_coupled_system_leaves_its_dressed_table_for_its_first_read()
     assert "frequencies" not in qs.__dict__
     assert qs.frequencies == dressed_frequencies(qs._description)
     assert qs.frequencies[0] != qs._description.qudits[0].frequency_hz
+
+
+def test_no_line_of_the_first_read_shows_the_frequencies_without_the_dressed_table():
+    # Another thread that sees the frequencies stored reads the dressed table:
+    # at each line the first read runs, either both are stored or neither.
+    qs = pulse.quantum_system("transmon_lattice:4")
+    code = type(qs)._dress.__code__
+    seen = []
+
+    def lines(frame, event, arg):
+        if event == "line":
+            stored = vars(frame.f_locals["self"])
+            seen.append(("frequencies" in stored, "_dressed" in stored))
+        return lines
+
+    def calls(frame, event, arg):
+        return lines if frame.f_code is code else None
+
+    before = sys.gettrace()
+    sys.settrace(calls)
+    try:
+        qs.frequencies  # noqa: B018
+    finally:
+        sys.settrace(before)
+    assert seen and (True, False) not in seen
+    assert qs._dressed is not None
+
+
+def test_a_coupled_variant_whose_couplings_move_nothing_keeps_that_it_is_not_dressed():
+    # Its tones go through the dressed method, which then reads None from
+    # the system itself, not through __getattr__.
+    bare = pulse.quantum_system("transmon_surface17", frames="bare").replace(name="bare17")
+    assert "_line_tones" in vars(bare)
+    bare.qudits  # noqa: B018
+    assert "_dressed" in vars(bare) and bare._dressed is None
+    assert bare._line_tones(0, False)[1][0, 1] == bare.physical_qudits[0].frequency_hz
 
 
 def test_a_system_without_couplings_is_left_as_it_is():
