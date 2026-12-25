@@ -1905,6 +1905,35 @@ def stage_package(built: Path, checkout: Path, root: Path, staged: Path) -> None
                 shutil.copy2(path, to)
 
 
+def _build_base(source: Path, workdir: Path, python: str) -> str:
+    """Builds the base checked out at *source* (*workdir*/base-tree) as the
+    job builds the tree, then marks *workdir* (BASE_BUILT); or why not."""
+    cache = ROOT / ".cache"
+    if cache.exists():
+        (source / ".cache").symlink_to(cache)
+    try:
+        build_tree(source, source / "build" / "dev", python)
+    except (OSError, subprocess.CalledProcessError) as e:
+        return f"the base could not be built: {e}"
+    (workdir / BASE_BUILT).touch()
+    return ""
+
+
+def build_base(commit: str, python: str, workdir: Path) -> str:
+    """Checks *commit* out in *workdir*/base-tree and builds it as a base
+    is built beside the tree (measure_native_base), then removes the
+    checkout; "" or why it was not built. On main, CI builds the commit
+    pushed so, at the folder every run builds its base in, so that the
+    base cache it saves holds what the next change's base compiles."""
+    source = workdir / "base-tree"
+    if _git("worktree", "add", "--detach", str(source), commit) is None:
+        return f"git cannot check out {commit[:8]}"
+    try:
+        return _build_base(source, workdir, python)
+    finally:
+        _git("worktree", "remove", "--force", str(source))
+
+
 def measure_native_base(
     commit: str, python: str, pythonpath: str, processes: int, workdir: Path, dumps: Path
 ) -> tuple[NativeBase | None, str]:
@@ -1928,15 +1957,10 @@ def measure_native_base(
     if _git("worktree", "add", "--detach", str(source), commit) is None:
         return None, f"git cannot check out the base {commit[:8]}"
     try:
-        cache = ROOT / ".cache"
-        if cache.exists():
-            (source / ".cache").symlink_to(cache)
         build = source / "build" / "dev"
-        try:
-            build_tree(source, build, python)
-        except (OSError, subprocess.CalledProcessError) as e:
-            return None, f"the base could not be built: {e}"
-        (workdir / BASE_BUILT).touch()
+        why = _build_base(source, workdir, python)
+        if why:
+            return None, why
         if not has_symbols(build / "python"):
             return None, "the base's extension has no symbols"
         try:
@@ -2762,6 +2786,12 @@ def main() -> int:
         "pass the same DIR; only the base job keeps that cache)",
     )
     parser.add_argument(
+        "--base-build",
+        metavar="SHA",
+        help="only check SHA out and build it in --base-dir as a base is built, to fill a "
+        "compiler cache for later bases (CI, on main); exit status 1 if it did not build",
+    )
+    parser.add_argument(
         "--fetch-base",
         metavar="COMMAND",
         help="a shell command that fills --base-measured's DIR, run only when a row needs its base",
@@ -2770,6 +2800,14 @@ def main() -> int:
     if args.build:
         build_tree(ROOT, (ROOT / args.build).resolve(), args.python)
         return 0
+    if args.base_build:
+        if not args.base_dir:
+            parser.error("--base-build builds in --base-dir")
+        base_dir = args.base_dir.resolve()
+        base_dir.mkdir(parents=True, exist_ok=True)
+        why = build_base(args.base_build, args.python, base_dir)
+        print(f"{args.base_build} not built as a base: {why}" if why else "built as a base")
+        return 1 if why else 0
     if args.base_only:
         if not args.base_commit:
             parser.error("--base-only measures the --base-commit")

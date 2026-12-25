@@ -2643,7 +2643,15 @@ def test_the_base_job_builds_the_base_in_the_folder_it_is_given(repo, tmp_path, 
     assert built[0] == fixed / "base-tree"
     # Once the build succeeded, the folder says so (CI saves the base's
     # compiler cache only then), and holds nothing else.
+    assert gate.BASE_BUILT == "base-built"  # ci.yml's perf-gate-base job reads it by name
     assert [p.name for p in fixed.iterdir()] == [gate.BASE_BUILT]
+    # Main's build of its own tip as a base: the same folder, the same build.
+    tip = tmp_path / "tip"
+    tip.mkdir()
+    assert gate.build_base(base, sys.executable, tip) == ""
+    assert built[-1] == tip / "base-tree"
+    assert [p.name for p in tip.iterdir()] == [gate.BASE_BUILT]
+    built.pop()
 
     # A build that fails leaves the folder without it.
     def fail(source, build, python):

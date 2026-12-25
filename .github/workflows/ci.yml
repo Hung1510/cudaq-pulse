@@ -513,11 +513,14 @@ jobs:
       - run: uv sync --locked --no-default-groups --group build
       - uses: ./.github/actions/mlir-toolchain
       # ccache hands back the objects the compiler made from the same
-      # inputs, so the counts are those of a fresh build.
+      # inputs, so the counts are those of a fresh build. The base cache
+      # (perf-gate-base's) beneath, read only, for a base the gate builds
+      # here (--base-dir, the same folder).
       - uses: ./.github/actions/ccache
         with:
           step: setup
           key: perf-gate
+          also: base-perf-gate
 
       # The gate builds a base it compares by calls the same way (GATE_CMAKE_ARGS),
       # with the extension's symbols kept so that its functions have names.
@@ -596,6 +599,7 @@ jobs:
         with:
           step: save
           key: perf-gate
+          also: base-perf-gate
 
       # This run's measurements in the baseline's format; the summary of a
       # failed run gives the command that makes them the baseline.
@@ -630,10 +634,8 @@ jobs:
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # actions: write, for main to delete its older base caches (below).
-    permissions:
-      contents: read
-      actions: write
+    outputs:
+      built: ${{ steps.built.outputs.built }}
     container:
       image: ghcr.io/nvidia/cudaq-pulse/perf-gate@sha256:ced99b381105a44c1f08fc82f8e7cba598e9e484c2f2f65668328443dcd81dfa
       options: --security-opt seccomp=unconfined
@@ -665,13 +667,11 @@ jobs:
           also: perf-gate
 
       # The perf-gate job's base commit, found as there, built in the same
-      # folder as there (where the gate builds it with its own cache).
+      # folder as there.
       - name: Measure the base
-        id: base
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
           base="$BEFORE"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then base="$(git rev-parse HEAD^1)"; fi
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
@@ -681,36 +681,27 @@ jobs:
             uv run --no-sync python tools/perf-gate.py --base-commit "$base" --base-only perf-gate/base \
               --base-dir /tmp/perf-gate-base
           fi
-          # Whether the base's build succeeded here (perf-gate.py's
-          # BASE_BUILT), and so whether the cache holds a whole base.
-          echo "built=$([ -f /tmp/perf-gate-base/base-built ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      # What goes back is what this build used or made: the perf-gate job's
-      # objects it did not use stay in that job's cache (ccache marks a hit
-      # as used), so this one does not grow by them on every save.
-      - if: ${{ !cancelled() && steps.base.outputs.built == 'true' }}
-        env:
-          START: ${{ steps.base.outputs.start }}
-        run: ccache --evict-older-than "$(( $(date +%s) - START + 60 ))s"
+      # On main, this push is the base of the changes made after it: it is
+      # built here as a base, so that the cache saved below holds what they
+      # compile (the base measured above is the push's previous tip). A
+      # failure leaves the base measured above and its cache as they are.
+      - name: Build this commit as the next changes' base (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: uv run --no-sync python tools/perf-gate.py --base-build HEAD --base-dir /tmp/perf-gate-base
+      # Whether a base's build succeeded here (perf-gate.py's BASE_BUILT),
+      # and so whether the cache holds a whole base.
+      - id: built
+        if: ${{ !cancelled() }}
+        run: echo "built=$([ -f /tmp/perf-gate-base/base-built ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       # The hit rate, and on main the cache, when a base was built.
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/ccache
         with:
           step: save
           key: base-perf-gate
-          save: ${{ steps.base.outputs.built == 'true' }}
-      # One base cache at a time: main deletes its older ones once this one
-      # is saved, so the repository's caches do not grow by one per push.
-      - if: >-
-          !cancelled() && steps.base.outputs.built == 'true'
-          && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP: ccache-v1-base-perf-gate-${{ github.sha }}
-        run: |
-          caches="repos/$GITHUB_REPOSITORY/actions/caches"
-          gh api "$caches?key=ccache-v1-base-perf-gate-&ref=refs/heads/main&per_page=100" \
-            --jq ".actions_caches[] | select(.key != \"$KEEP\") | .id" |
-            while read -r id; do gh api -X DELETE "$caches/$id"; done
+          also: perf-gate
+          save: ${{ steps.built.outputs.built == 'true' }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -719,6 +710,38 @@ jobs:
           path: perf-gate/base
           if-no-files-found: ignore
           retention-days: 3
+
+  # One base cache at a time: once perf-gate-base saved this push's, main
+  # deletes the older ones, so the repository's caches do not grow by one
+  # per push. Its own job, the only one that may write to the repository's
+  # caches; housekeeping that gates nothing, so the summary does not wait
+  # for it. It deletes nothing unless this push's cache is listed, only
+  # caches saved before it, and a cache already gone is no error.
+  perf-gate-base-cache:
+    name: perf gate base cache (main)
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.perf-gate-base.outputs.built == 'true'
+    needs: perf-gate-base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ccache-v1-base-perf-gate-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          caches="repos/$GITHUB_REPOSITORY/actions/caches"
+          list="$(gh api "$caches?key=ccache-v1-base-perf-gate-&ref=refs/heads/main&per_page=100")"
+          kept="$(jq -r --arg k "$KEEP" '.actions_caches[] | select(.key == $k) | .created_at' <<< "$list")"
+          if [ -z "$kept" ]; then
+            echo "$KEEP is not listed: nothing deleted"
+            exit 0
+          fi
+          jq -r --arg t "$kept" '.actions_caches[] | select(.created_at < $t) | .id' <<< "$list" |
+            while read -r id; do gh api -X DELETE "$caches/$id" || true; done
 
   # Free-threaded CPython: the extension is built to run without the GIL and
   # the CPU suite, at the levels of the test job, runs with the GIL off; any

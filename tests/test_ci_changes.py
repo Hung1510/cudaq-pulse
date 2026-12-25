@@ -217,9 +217,9 @@ _CI = {
 
 def test_each_ci_job_runs_for_the_class_that_can_break_it():
     jobs = _jobs("ci.yml")
-    assert set(_CI) | {"changes", "lint", "ci-ok", "gpu"} == set(jobs), (
-        "a new job needs a class here"
-    )
+    # perf-gate-base-cache runs after perf-gate-base, when it built a base.
+    others = {"changes", "lint", "ci-ok", "gpu", "perf-gate-base-cache"}
+    assert set(_CI) | others == set(jobs), "a new job needs a class here"
     for job, wanted in _CI.items():
         needs, condition = jobs[job]
         assert "changes" in needs, job
@@ -322,61 +322,82 @@ def test_the_perf_guard_is_a_part_of_its_own_on_every_leg_that_runs_it():
 def test_the_base_is_built_at_one_path_with_a_compiler_cache_of_its_own():
     """The gate and the perf-gate-base job build a base beside the tree in
     the same folder (perf-gate.py --base-dir), so its compiler commands
-    repeat from run to run: the base job keeps a cache of its own
-    (base-perf-gate, over the perf-gate job's, which it only reads), saved
-    on main when a base built, after dropping what it did not use; main
-    keeps only the newest."""
+    repeat from run to run. The base job keeps a cache of its own
+    (base-perf-gate, over the perf-gate job's, which it only reads); on
+    main it also builds the pushed commit as a base, the base of the
+    changes after it, and saves the cache when a base built. The gate reads
+    the base cache for a base it builds itself. Each drops what it did not
+    use before a save; main keeps only the newest base cache."""
     gate = _job_text("ci.yml", "perf-gate")
     base = _job_text("ci.yml", "perf-gate-base")
     folder = "--base-dir /tmp/perf-gate-base"
-    assert gate.count(folder) == 1 and base.count(folder) == 1
-    setup, save = base.split("uses: ./.github/actions/ccache\n")[1:]
-    assert setup.split("\n")[:4] == [
-        "        with:",
-        "          step: setup",
-        "          key: base-perf-gate",
-        "          also: perf-gate",
-    ]
-    assert save.split("\n")[:4] == [
-        "        with:",
-        "          step: save",
-        "          key: base-perf-gate",
-        "          save: ${{ steps.base.outputs.built == 'true' }}",
-    ]
-    assert "id: base\n" in base
-    built = "/tmp/perf-gate-base/" + _perf_gate().BASE_BUILT
-    assert f'"built=$([ -f {built} ] && echo true || echo false)"' in base
-    # Main deletes its older base caches once it saved this one.
-    delete = save.split("\n      - ")[1]
-    assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in delete
-    assert "steps.base.outputs.built == 'true'" in delete
-    assert "KEEP: ccache-v1-base-perf-gate-${{ github.sha }}" in delete
-    assert 'select(.key != \\"$KEEP\\")' in delete and "gh api -X DELETE" in delete
-    assert "      actions: write\n" in base and "      actions: write\n" not in gate
-    assert 'ccache --evict-older-than "$(( $(date +%s) - START + 60 ))s"' in base
-    # The perf-gate job keeps its own cache as before.
-    assert "          key: perf-gate\n" in gate and "also:" not in gate
-    # The other leg's cache is restored beneath this leg's, and never saved.
+    assert gate.count(folder) == 1 and base.count(folder) == 2
+    caches = {
+        "perf-gate": ("perf-gate", "base-perf-gate", None),
+        "perf-gate-base": (
+            "base-perf-gate",
+            "perf-gate",
+            "save: ${{ steps.built.outputs.built == 'true' }}",
+        ),
+    }
+    for job, (key, also, save) in caches.items():
+        steps = _job_text("ci.yml", job).split("uses: ./.github/actions/ccache\n")[1:]
+        assert [step.split("\n")[:4] for step in steps] == [
+            [
+                "        with:",
+                f"          step: {step}",
+                f"          key: {key}",
+                f"          also: {also}",
+            ]
+            for step in ("setup", "save")
+        ], job
+        if save:
+            assert steps[1].split("\n")[4] == f"          {save}", job
+    # Main builds the pushed commit as a base, without failing the job.
+    tip = base[base.index("- name: Build this commit as the next changes' base (main)\n") :]
+    tip = tip.split("\n      - ")[0]
+    assert "if: github.event_name == 'push' && github.ref == 'refs/heads/main'\n" in tip
+    assert "continue-on-error: true\n" in tip
+    assert "perf-gate.py --base-build HEAD --base-dir /tmp/perf-gate-base" in tip
+    # perf-gate.py writes base-built (BASE_BUILT) once a base built.
+    assert (
+        "- id: built\n"
+        "        if: ${{ !cancelled() }}\n"
+        '        run: echo "built=$([ -f /tmp/perf-gate-base/base-built ]'
+        ' && echo true || echo false)"'
+    ) in base
+    assert "built: ${{ steps.built.outputs.built }}" in base
+    assert "base-built" in (_ROOT / "tools" / "perf-gate.py").read_text(encoding="utf-8")
+    # Neither job may write to the repository's caches; one small job on
+    # main deletes the older base caches, only those saved before this
+    # push's, and only when this push's is listed.
+    assert "actions: write" not in gate + base
+    clean = _job_text("ci.yml", "perf-gate-base-cache")
+    assert "needs: perf-gate-base\n" in clean
+    assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in clean
+    assert "needs.perf-gate-base.outputs.built == 'true'" in clean
+    assert "    permissions:\n      actions: write\n    steps:" in clean
+    assert "checkout" not in clean and "container" not in clean
+    assert "KEEP: ccache-v1-base-perf-gate-${{ github.sha }}" in clean
+    assert 'if [ -z "$kept" ]; then' in clean
+    assert "select(.created_at < $t)" in clean
+    assert 'gh api -X DELETE "$caches/$id" || true' in clean
+    # The other leg's cache is restored beneath this leg's, counted again,
+    # and what the job did not use of it is dropped before a save.
     action = (_ROOT / ".github" / "actions" / "ccache" / "action.yml").read_text(encoding="utf-8")
     also = action.index("- name: Restore another leg's compiler cache\n")
     own = action.index("- name: Restore the compiler cache\n")
     assert also < own
     assert "if: inputs.step == 'setup' && inputs.also != ''" in action[also:own]
     assert "key: ccache-v1-${{ inputs.also }}-${{ github.sha }}" in action[also:own]
-    # Its size counters are counted again; it is never saved.
     count = action[own:].index("- name: Count the restored caches\n")
     assert "ccache --cleanup" in action[own + count : own + count + 200]
-    assert "inputs.also" not in action[action.index("- name: Compiler cache statistics\n") :]
-    assert action.count("actions/cache/restore@") == 2
-
-
-def _perf_gate():
-    spec = importlib.util.spec_from_file_location("perf_gate", _ROOT / "tools" / "perf-gate.py")
-    module = importlib.util.module_from_spec(spec)
-    # Its dataclasses look their module up while it loads.
-    sys.modules.setdefault("perf_gate", module)
-    spec.loader.exec_module(sys.modules["perf_gate"])
-    return sys.modules["perf_gate"]
+    assert 'echo "CCACHE_JOB_START=$(date +%s)"' in action
+    drop = action[action.index("- name: Drop what this job did not use\n") :]
+    assert "if: inputs.step == 'save' && inputs.also != ''" in drop
+    assert 'ccache --evict-older-than "$(( $(date +%s) - CCACHE_JOB_START + 60 ))s"' in drop
+    assert drop.index("ccache --evict") < drop.index("- name: Save the compiler cache")
+    assert action.count("actions/cache/restore@") == 2 and action.count("actions/cache/save@") == 1
 
 
 def test_no_compiler_cache_key_is_another_s_prefix():
@@ -496,8 +517,9 @@ def test_the_summary_waits_for_every_job_and_always_runs():
     jobs = _jobs("ci.yml")
     needs, condition = jobs["ci-ok"]
     waited = set(re.findall(r"[\w-]+", needs))
-    # gpu runs elsewhere.
-    assert waited == set(jobs) - {"ci-ok", "gpu"}
+    # gpu runs elsewhere; perf-gate-base-cache deletes main's older base
+    # caches and gates nothing.
+    assert waited == set(jobs) - {"ci-ok", "gpu", "perf-gate-base-cache"}
     assert condition.startswith("${{ always()")
 
 
