@@ -7,15 +7,18 @@ editing `CHANGELOG.md`, so that two pull requests never conflict:
 changelog.d/<id>.<section>.md
 ```
 
-- `<id>` is the pull request's number (`1342`) or, before it has one, a
-  short slug in lower case, digits and hyphens (`doctor-system-names`).
+- `<id>` is the pull request's number (`1342`). Before the pull request
+  has one, a short slug in lower case, digits and hyphens
+  (`doctor-system-names`) stands in: rename the file to the number once the
+  pull request is open.
 - `<section>` is one of `added`, `changed`, `deprecated`, `removed`,
   `fixed` and `security`: the `###` heading of `CHANGELOG.md` the entry
   goes under.
 
 The file holds one or more entries written as `CHANGELOG.md` writes them:
-each starts with `- `, and its further lines are indented by two spaces.
-A change that belongs under two headings adds two files.
+each starts with `- `, its further lines are indented by two spaces, and
+no line is blank. A change that belongs under two headings adds two files.
+Files whose names start with `.` or end with `~` are not read.
 
 ```markdown
 - **`doctor --system` accepts registered quantum system names.** Run

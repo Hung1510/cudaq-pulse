@@ -477,6 +477,8 @@ def test_the_changelog_fragments_of_the_tree_are_well_formed():
         ("1342.fixed.md", "A fix.\n", "must start with an entry"),
         ("1342.fixed.md", "- A fix.\n### Fixed\n", "indented by two spaces"),
         ("1342.fixed.md", "- A fix.\nnot indented\n", "indented by two spaces"),
+        ("1342.fixed.md", "- A fix.\n\n- Another.\n", "no blank line"),
+        ("1342.fixed.md", "- A fix.\n   \n  More.\n", "no blank line"),
     ],
 )
 def test_changelog_fragments_are_named_and_written_as_entries(name, text, message):
@@ -550,7 +552,94 @@ def test_a_pre_release_takes_the_fragments_not_yet_folded():
     notes = _load("release-notes").release_notes
     fragments = [("5.fixed.md", "- Five fixed.\n")]
     assert "- Old fixed.\n- Five fixed." in notes("0.2.0rc1", _UNRELEASED, fragments)
-    assert notes("0.1.0", _UNRELEASED, fragments) == "- First thing.\n"
+    assert notes("0.2.0rc1", _UNRELEASED, []) == notes("0.2.0rc1", _UNRELEASED)
+
+
+@pytest.mark.parametrize(
+    "version, changelog",
+    [
+        ("0.2.0", _UNRELEASED.replace("Unreleased", "2026-12-31")),
+        ("0.2.0rc2", _UNRELEASED.replace("Unreleased", "2026-12-31")),
+        ("0.1.0", _UNRELEASED),
+    ],
+)
+def test_a_release_refuses_fragments_not_yet_folded(version, changelog):
+    # They are in the tagged code: left out, they would reach the next
+    # version's notes instead.
+    with pytest.raises(ValueError, match="fold changelog.d/ first"):
+        _load("release-notes").release_notes(version, changelog, [("9.fixed.md", "- Late.\n")])
+
+
+def test_the_fold_into_a_dated_section_takes_a_date():
+    dated = _UNRELEASED.replace("Unreleased", "2026-12-01")
+    folded = _load("changelog").fold(dated, [("9.fixed.md", "- Late.\n")], "2026-12-02")
+    assert "## [0.2.0] - 2026-12-02\n" in folded and "- Old fixed.\n- Late.\n" in folded
+
+
+@pytest.mark.parametrize(
+    "changelog, fragments, expected",
+    [
+        # A heading with no blank line around it, or trailing spaces.
+        (
+            _UNRELEASED.replace("### Added\n\n- Old added.\n  Its second line.\n\n", "### Added\n"),
+            [("1.added.md", "- New.\n")],
+            "### Added\n\n- New.\n\n### Fixed\n",
+        ),
+        (
+            _UNRELEASED.replace("second line.\n\n### Fixed", "second line.\n### Fixed"),
+            [("1.changed.md", "- Chg.\n")],
+            "second line.\n\n### Changed\n\n- Chg.\n\n### Fixed\n",
+        ),
+        (
+            _UNRELEASED.replace("### Fixed\n", "### Fixed  \n"),
+            [("1.fixed.md", "- F.\n")],
+            "### Fixed\n\n- Old fixed.\n- F.\n\n## [0.1.0]",
+        ),
+        # A heading of its own stays where it is.
+        (
+            _UNRELEASED.replace("### Fixed", "### Performance"),
+            [("1.fixed.md", "- F.\n"), ("2.added.md", "- A.\n")],
+            "line.\n- A.\n\n### Performance\n\n- Old fixed.\n\n### Fixed\n\n- F.\n\n## [0.1.0]",
+        ),
+    ],
+)
+def test_the_fold_mends_the_layout_of_the_section(changelog, fragments, expected):
+    folded = _load("changelog").fold(changelog, fragments)
+    assert expected in folded
+    assert folded.endswith("## [0.1.0] - 2026-11-02\n\n- First thing.\n")
+
+
+def test_the_fold_reads_no_backups_or_dotfiles(tmp_path):
+    tool = _load("changelog")
+    (tmp_path / "changelog.d").mkdir()
+    for name in ("README.md", ".gitkeep", "1.fixed.md~", ".1.fixed.md.swp", "1.fixed.md"):
+        (tmp_path / "changelog.d" / name).write_text("- One.\n")
+    assert tool.read_fragments(tmp_path) == [("1.fixed.md", "- One.\n")]
+
+
+def test_a_failed_fold_leaves_the_changelog_as_it_was(tmp_path, monkeypatch):
+    tool = _load("changelog")
+    (tmp_path / "CHANGELOG.md").write_text(_UNRELEASED)
+    (tmp_path / "changelog.d").mkdir()
+    (tmp_path / "changelog.d" / "1.fixed.md").write_text("- One.\n")
+    (tmp_path / "changelog.d" / "2.fixed.md").write_text("- Two.\n")
+    unlink = Path.unlink
+
+    def fail_on_two(path, *args, **kwargs):
+        if path.name == "2.fixed.md":
+            raise OSError("no")
+        unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", fail_on_two)
+    with pytest.raises(OSError):
+        tool.write_fold(tmp_path, None)
+    # Not folded: a second run folds what is left once, and only that.
+    assert (tmp_path / "CHANGELOG.md").read_text() == _UNRELEASED
+    monkeypatch.setattr(Path, "unlink", unlink)
+    assert tool.write_fold(tmp_path, None) == 1
+    text = (tmp_path / "CHANGELOG.md").read_text()
+    assert text.count("- Two.") == 1 and "- One." not in text
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["CHANGELOG.md", "changelog.d"]
 
 
 def _git(root, *args):
@@ -574,7 +663,7 @@ def test_the_check_reports_entries_added_to_the_changelog_itself(tmp_path, monke
     _git(tmp_path, "commit", "-q", "-m", "base")
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
-    # A fragment, and a reworded entry, are not reported.
+    # A fragment, and an entry reworded in place, are not reported.
     (fragments / "5.added.md").write_text("- Five added.\n")
     changelog.write_text(_UNRELEASED.replace("- Old fixed.", "- Old fixed, reworded."))
     assert tool.direct_entries(tmp_path, "main") == []
@@ -593,9 +682,36 @@ def test_the_check_reports_entries_added_to_the_changelog_itself(tmp_path, monke
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert tool.check(tmp_path, "main", strict=False) == 0
     assert capsys.readouterr().out.startswith("::warning file=CHANGELOG.md,line=13,")
-    # An entry of a dated section (a release) is not reported.
-    changelog.write_text(_UNRELEASED.replace("- First thing.", "- First thing.\n- Late."))
-    assert tool.direct_entries(tmp_path, "main") == []
+    # So is an entry added beside a rewording, one added where another
+    # left, one in an older section, and a "* " one.
+    for text, line in [
+        (
+            _UNRELEASED.replace("- Old added.", "- Reworded.").replace(
+                "- Old fixed.", "- Old fixed.\n- New."
+            ),
+            13,
+        ),
+        (
+            _UNRELEASED.replace("- Old added.\n  Its second line.\n", "").replace(
+                "- Old fixed.", "- Old fixed.\n- New."
+            ),
+            11,
+        ),
+        (_UNRELEASED.replace("- First thing.", "- First thing.\n- New."), 17),
+        (_UNRELEASED.replace("- Old fixed.", "- Old fixed.\n* New."), 13),
+    ]:
+        changelog.write_text(text)
+        assert [n for n, _ in tool.direct_entries(tmp_path, "main")] == [line], text
+    # A fragment's entry written in while the fragment stays is new; a
+    # fragment deleted, or renamed, without its text in CHANGELOG.md folds
+    # nothing.
+    changelog.write_text(_UNRELEASED.replace("- Old fixed.", "- Old fixed.\n- Four fixed."))
+    assert tool.direct_entries(tmp_path, "main") == [(13, "- Four fixed.")]
+    (fragments / "4.fixed.md").unlink()
+    changelog.write_text(_UNRELEASED.replace("- Old fixed.", "- Old fixed.\n- New."))
+    assert tool.direct_entries(tmp_path, "main") == [(13, "- New.")]
+    (fragments / "1342.fixed.md").write_text("- Four fixed.\n")
+    assert tool.direct_entries(tmp_path, "main") == [(13, "- New.")]
     # A malformed fragment fails the check.
     (fragments / "bad.md").write_text("- Bad.\n")
     assert tool.check(tmp_path, None, strict=False) == 1

@@ -13,8 +13,9 @@ section must not be empty. Exits 1 with a message otherwise, so a release is
 never published with empty notes.
 
 A pre-release of the top, undated section also takes the entries still in
-``changelog.d/``, as ``tools/changelog.py fold`` would put them there. A
-final release's section is dated, and ``fold --date`` has folded them.
+``changelog.d/``, as ``tools/changelog.py fold`` would put them there. Any
+other release with entries still in ``changelog.d/`` fails: they are in the
+tagged code, so fold them into its section first.
 """
 
 from __future__ import annotations
@@ -46,13 +47,18 @@ def release_notes(
     top = next(
         (_HEADING.match(line) for line in changelog.splitlines() if _HEADING.match(line)), None
     )
-    if (
-        fragments
-        and prerelease
-        and top
-        and top.group("version") == base
-        and top.group("date") == "Unreleased"
-    ):
+    if fragments:
+        if not (
+            prerelease
+            and top
+            and top.group("version") == base
+            and top.group("date") == "Unreleased"
+        ):
+            names = ", ".join(name for name, _ in fragments)
+            raise ValueError(
+                f"changelog.d/ holds entries not folded into CHANGELOG.md ({names}): fold "
+                "changelog.d/ first (python tools/changelog.py fold --date YYYY-MM-DD)"
+            )
         changelog = _changelog_tool().fold(changelog, fragments)
     sections: dict[str, tuple[str | None, list[str]]] = {}
     current: list[str] | None = None

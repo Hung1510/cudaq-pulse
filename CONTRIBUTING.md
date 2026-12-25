@@ -1152,12 +1152,15 @@ conflict on the changelog:
 changelog.d/<id>.<section>.md
 ```
 
-`<id>` is the pull request's number (`1342`), or a lower-case slug
-(`doctor-system-names`) before it has one; `<section>` is `added`,
+`<id>` is the pull request's number (`1342`). Before the pull request has
+one, a lower-case slug (`doctor-system-names`) stands in; rename the file to
+the number once it is open. `<section>` is `added`,
 `changed`, `deprecated`, `removed`, `fixed` or `security`, the `###`
 heading the entry goes under. The file holds the entry as `CHANGELOG.md`
-writes one: it starts with `- `, and its further lines are indented by two
-spaces. A change that belongs under two headings adds two files.
+writes one: it starts with `- `, its further lines are indented by two
+spaces, and no line is blank. A change that belongs under two headings adds
+two files. Names that start with `.` or end with `~` (editor backups,
+`.gitkeep`) are not read.
 
 ```bash
 cat > changelog.d/1342.fixed.md <<'END'
@@ -1168,16 +1171,19 @@ python tools/changelog.py check            # pre-commit runs it too
 ```
 
 On a pull request, the lint job also runs
-`python tools/changelog.py check --base <base commit>`: an entry added to the
-`- Unreleased` section of `CHANGELOG.md` itself is a warning on the pull
-request, not a failure, so that pull requests opened before
-`changelog.d/` existed still pass; a maintainer moves their entries into a
-fragment before merging. Rewording an entry already in `CHANGELOG.md` is
-not reported.
+`python tools/changelog.py check --base <base commit>`: an entry the pull
+request adds to `CHANGELOG.md` itself, in any version's section, or moves
+within it, is a warning on the pull request, not a failure, so that pull
+requests opened before `changelog.d/` existed still pass; a maintainer moves
+their entries into a fragment before merging. Rewording an entry in place
+(its first line replaced, nothing else added or removed beside it) is not
+reported, nor are the entries of a fold that deletes its fragments.
 
 A release folds the fragments into the top section (Releases, below).
-`tools/release-notes.py` already includes the fragments that are still
-unfolded in a pre-release's notes.
+`tools/release-notes.py` includes the fragments that are still unfolded in
+the notes of a pre-release of the undated top section, and refuses any other
+release while `changelog.d/` holds fragments: fold them into its section
+first (`fold --date` folds into a section that is already dated).
 
 ## Versioning and stability
 
