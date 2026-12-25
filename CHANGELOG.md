@@ -3824,6 +3824,7 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 - **`replace_idle` fills the windows of a kept inner loop** when the loop
   around it drives the qudit and has no `sync` of its own (#1186).
+
 - **A classical function's `submit()` takes `pulse.Bits` as the list it is.**
   `decode.submit(pulse.Bits([m]))` was refused with "pass a list" where the
   parameter is `pulse.Bits` or another list of no stated length, though one
