@@ -12,7 +12,7 @@ import sys
 import types
 from typing import Any
 
-from .._errors import _closest, _hide
+from .._errors import PulseError, _closest, _hide
 from ._emitter import (
     _LINE_TYPES,
     _OPERAND_TYPES,
@@ -37,6 +37,7 @@ from .ir_builder import (
     SymbolicValueError,
     is_symbolic,
 )
+from .packed_ir_builder import MAX_CUSTOM_SAMPLES
 
 # pytest leaves this module's lines out of a PulseError's traceback.
 __tracebackhide__ = _hide
@@ -343,6 +344,43 @@ def envelope_number(value: Any, t: float) -> complex:
         f"custom(): the envelope returned {_describe(value)} at t={t}, not a number",
         code="invalid_waveform",
     )
+
+
+def envelope_refused(envelope: Any) -> CompilationError:
+    """The error for custom()'s argument 2, a name or what is not callable."""
+    if isinstance(envelope, str):
+        return CompilationError(
+            f"custom(): got the name {envelope!r}; pass a callable f(t) that returns "
+            "the envelope at t clock cycles, or the samples to custom_samples()",
+            code="wrong_argument",
+        )
+    return CompilationError(
+        f"custom(): argument 2 must be a callable f(t), got {_describe(envelope)}",
+        code="wrong_argument",
+    )
+
+
+def too_many_samples(count: int) -> CompilationError:
+    """The error for custom() of *count* cycles, one sample each."""
+    return CompilationError(
+        f"custom(): a duration of {count} clock cycles is over the limit of "
+        f"{MAX_CUSTOM_SAMPLES}, one sample per cycle; split the envelope into "
+        "consecutive drives of at most that length",
+        code="limit_exceeded",
+    )
+
+
+def envelope_raised(envelope: Any, t: float, error: Exception) -> None:
+    """Raise the error for custom()'s *envelope*, which raised *error* at
+    *t*, from it; return for an error cudaq-pulse raised itself, which the
+    caller raises again."""
+    if isinstance(error, PulseError):
+        return
+    name = getattr(envelope, "__name__", None) or type(envelope).__name__
+    raise CompilationError(
+        f"custom(): the envelope {name} raised {type(error).__name__} at t={t}: {error}",
+        code="invalid_waveform",
+    ) from error
 
 
 def host_call(function: Any) -> CompilationError:

@@ -3823,6 +3823,12 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   `AssertionError: no fetch of ('0_1', 'get_coupling_line') in the log`: the
   line is now fetched again after the `if` as a qudit's line is, and the
   program schedules as one that fetches the line before the `if` (#1310).
+- **An exception raised by a `custom()` envelope says where it came from.**
+  An envelope that raised while it was sampled left the trace as its bare
+  exception, such as `ZeroDivisionError: float division by zero`. It is now
+  a `CompilationError` that names the function and the time, with the
+  original exception as its `__cause__`; errors cudaq-pulse raises itself
+  pass through as before (#1273).
 - **`pulse.load` refuses a module nested too deep instead of crashing.**
   Text nested 5,000 levels deep ended the process with a segmentation
   fault, since MLIR's parser recurses once per level, and so did a type
