@@ -498,8 +498,9 @@ class QuantumSystem:
     _spec: str | None = None
     _drift = False
     # Each qudit's dressed 0-1 frequency, in a system whose couplings move
-    # some (dressed_frequencies); else None.
-    _dressed: dict[int, float] | None = None
+    # some (dressed_frequencies); else None. Worked out with the frequencies
+    # when first read (__getattr__), so no class value stands in for it.
+    _dressed: dict[int, float] | None
     # What a kernel whose qudits are runtime parameters depends on, made by
     # the first such kernel (_programs._structure).
     _structure: str | None = None
@@ -582,6 +583,12 @@ class QuantumSystem:
             self._line_tones = self._dressed_line_tones  # type: ignore[method-assign]
         else:
             self.frequencies: Mapping[int, float] = target.frequencies
+            # Couplings that move no frequency: kept, so a variant, whose
+            # tones go through the dressed method (__init__), reads None
+            # without __getattr__. Not read through self.__dict__, which
+            # would make every system's attributes dict lookups.
+            if target.couplings:
+                self._dressed = None
         self.fingerprint = _fingerprint(target, layout, self.calibration)
         # What equality compares: the fingerprint alone without a control
         # system, so comparing such quantum systems costs one string comparison.
@@ -594,9 +601,10 @@ class QuantumSystem:
     def _dress(self) -> None:
         target = self._description
         dressed = dressed_frequencies(target)
+        # The dressed table first: another thread that sees the frequencies
+        # stored reads it, and must not read None in between.
+        self._dressed = dressed
         self.frequencies = target.frequencies if dressed is None else dressed
-        if dressed is not None:
-            self._dressed = dressed
 
     def _frequency_arrays(self) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         if self._arrays is None:
@@ -645,8 +653,7 @@ class QuantumSystem:
         self, index: int, readout: bool
     ) -> tuple[tuple[int, int], Mapping[tuple[int, int], float]]:
         default, tones = QuantumSystem._line_tones(self, index, readout)
-        # The tone table: made first in a variant (__getattr__ finishes it).
-        self.frequencies  # noqa: B018
+        # Reading the dressed table first works it out (__getattr__).
         if self._dressed is None or readout or index < 0:
             return default, tones
         return default, _DressedTones(self._description, index, tones)
@@ -964,14 +971,15 @@ class QuantumSystem:
         if name == "physical_qudits":
             return self.__dict__["_description"].qudits
         if (
-            name in ("qudits", "fingerprint", "_identity", "frequencies")
+            name in ("qudits", "fingerprint", "_identity", "frequencies", "_dressed")
             and "layout" in self.__dict__
         ):
             if "qudits" not in self.__dict__:
                 self._finish()
-            if name == "frequencies" and name not in self.__dict__:
+            if name in ("frequencies", "_dressed") and "frequencies" not in self.__dict__:
                 self._dress()
-            return self.__dict__[name]
+            # _dressed is kept only where the couplings move a frequency.
+            return self.__dict__.get(name) if name == "_dressed" else self.__dict__[name]
         if name in {
             "couplings",
             "residual_zz",
