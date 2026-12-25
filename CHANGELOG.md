@@ -2385,6 +2385,12 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Changed
 
+- **`examples/19_classical_calls.py` asserts what it prints.** The
+  decoder's answer is in time with the probability its triangular latency
+  model gives at the deadline, the final |0> population is within 0.02 of
+  0.835, the T1 tracker's averaged estimate lies between the prior and the
+  true T1, and the seeded emulation's late fraction is between 5% and 15%,
+  so a change that broke them fails `tests/test_examples.py` (#1294).
 - **The docs and examples write every program as a kernel.** The four
   calibration-database tutorials, the calibrations guide and the flux CZ
   examples call the device's gates from a `@pulse.kernel` with `call`, and
