@@ -6329,8 +6329,8 @@ struct Slots {
   const double *readoutFrequencies = nullptr;
   size_t readoutCount = 0;
 };
-#include "ControllerProgram.h"
 #include "ControllerExportObjects.h"
+#include "ControllerProgram.h"
 
 /// Raises UnsupportedError: a program that moves qudits has no export.
 /// Formats /1 and /2 have no event for a move; a backend reads the moves
@@ -9412,10 +9412,10 @@ public:
 
   // The format /2 equivalence path. The public export still uses
   // controller_program_split and the Python writer.
-  nb::tuple controller_export_v2(
-      bool segments, nb::dict metadata,
-      std::optional<std::pair<int64_t, int64_t>> ratio, bool includeSlots,
-      nb::handle tied) {
+  nb::tuple
+  controller_export_v2(bool segments, nb::dict metadata,
+                       std::optional<std::pair<int64_t, int64_t>> ratio,
+                       bool includeSlots, nb::handle tied) {
     using namespace cudaq_pulse::controller_export;
     if (takesMoveLine()) [[unlikely]]
       refuseMoves();
@@ -9431,10 +9431,11 @@ public:
       const auto observedWalks = rolledWalks_;
       // The differential runs on the same module after its public export.
       // Its observation does not count as a second public controller walk.
-      auto restoreCount = llvm::scope_exit([&] { rolledWalks_ = observedWalks; });
+      auto restoreCount =
+          llvm::scope_exit([&] { rolledWalks_ = observedWalks; });
       walked = rolledWalk(segments, false, lines, &waveforms,
-                          includeSlots ? &slots : nullptr, nullptr, false,
-                          true, &ties);
+                          includeSlots ? &slots : nullptr, nullptr, false, true,
+                          &ties);
     }
     if ((*module_)->hasAttr(pulse::kTransitionTonesAttr))
       refuseTransitionTones(*walked);
@@ -9444,23 +9445,29 @@ public:
     try {
       nb::gil_scoped_release release;
       std::lock_guard<std::recursive_mutex> guard(*lock_);
-      body = CompactEvents<ControllerWalk, ControllerWaveforms>(*walked, waveforms)
-                 .build(lines, slots);
+      body =
+          CompactEvents<ControllerWalk, ControllerWaveforms>(*walked, waveforms)
+              .build(lines, slots);
       unknown = std::move(body.firstUnknown);
-      const auto rate = ratio ? std::optional(SampleRatio{ratio->first, ratio->second})
-                              : std::nullopt;
-      program = assemble(std::move(body), lines, std::move(nativeMetadata), rate);
+      const auto rate =
+          ratio ? std::optional(SampleRatio{ratio->first, ratio->second})
+                : std::nullopt;
+      program =
+          assemble(std::move(body), lines, std::move(nativeMetadata), rate);
     } catch (const cudaq_pulse::controller_export::Unsupported &error) {
-      nb::object type = nb::module_::import_("cudaq_pulse._errors").attr("UnsupportedError");
+      nb::object type =
+          nb::module_::import_("cudaq_pulse._errors").attr("UnsupportedError");
       PyErr_SetString(type.ptr(), error.what());
       throw nb::python_error();
     }
-    static constexpr const char *capabilities[] = {"runtime_frequency", "runtime_phase"};
+    static constexpr const char *capabilities[] = {"runtime_frequency",
+                                                   "runtime_phase"};
     nb::list findings;
     for (size_t i = 0; i < unknown.size(); ++i)
       if (const auto &tone = unknown[i])
-        findings.append(nb::make_tuple(capabilities[i], tone->kind, tone->line,
-                                        tone->start ? nb::cast(*tone->start) : nb::none()));
+        findings.append(
+            nb::make_tuple(capabilities[i], tone->kind, tone->line,
+                           tone->start ? nb::cast(*tone->start) : nb::none()));
     return nb::make_tuple(controller_export_objects::toPython(program),
                           nb::cast(slots), std::move(findings));
   }
