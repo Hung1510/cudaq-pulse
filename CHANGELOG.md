@@ -3871,6 +3871,14 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Fixed
 
+- **`custom()` refuses a NumPy complex envelope instead of dropping its
+  imaginary part.** An envelope that returned a `numpy.complex128`, such as
+  `0.1 * np.exp(1j * ...)`, was read through its `__float__`, so the
+  imaginary part was discarded with only NumPy's `ComplexWarning` and the
+  program compiled with a real envelope the writer did not ask for. It now
+  raises the same "complex envelopes are not supported yet" error as a
+  Python `complex`.
+
 - **Example 13 centres each Uhrig pulse on its time t_j.** Each pulse of
   `uhrig_dd` ended at t_j, so every centre was half a pulse early and the
   sequence was not symmetric about its middle.
