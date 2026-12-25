@@ -2407,6 +2407,11 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Changed
 
+- **Example 22 asserts what it shows of runtime qudits.** Each program drives
+  its own qudit's 0-1 and 1-2 tones to 1 Hz, and one compile serves every
+  qudit; `examples/22_runtime_qudits.py` printed both and checked neither
+  (#1296).
+
 - **A coupled quantum system is built without solving its couplings.**
   `transmon_lattice:1600` took about 2 s to build, most of it the dense
   eigendecomposition that dresses each qudit's 0-1 frequency. The dressed
@@ -2456,9 +2461,10 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   That module allocates its own qudits with `pulse.qudit_alloc`, and
   loading it with `qudits=` said only "takes 0 qudit(s), and 2 were
   given". It now says the function allocates its own qudits and to load
-  `program.generic.mlir()`, whose function takes them as arguments. A
-  count that does not match reads "takes 2 qudits, and 1 was given"
-  (#1174).
+  the `program.generic.mlir()` of a kernel whose qudit parameters are
+  annotated `pulse.Qudit`, whose function takes them as arguments: without
+  the annotation, the generic module allocates them too. A count that does
+  not match reads "takes 2 qudits, and 1 was given" (#1174, #1289).
 - **`pulse.simulate` refuses an array, list or tuple for an `int` parameter
   with `InvalidTypeError` naming the parameter.** Before, passing an array
   or list to an `int` parameter (such as `idle_cycles: int`) bypassed sweep
@@ -2692,6 +2698,10 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   (`pulse.load`, calibration definitions of a system file) has each
   one-line sync erased as it is read, so it schedules and exports as the kernel does, with no
   sync record.
+- **Example 07 asserts that `sync` lines the drives up, and its staggered
+  readout reads out.** `examples/07_multi_qubit_sync.py` now prints and
+  checks when each drive around a `sync` plays, and `staggered_readout`,
+  which only drove, reads its two qudits out a stagger apart (#1298).
 - **Trajectories on a small coupled register take one dense product per
   step.** On a register of at most 128 levels whose mode-by-mode products
   take at least `dim * dim` multiplications per column (two modes with a
@@ -3860,6 +3870,10 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   lowers in 0.66 s. On 241 qudits the trace goes from 32 ms to 23 ms.
 
 ### Fixed
+
+- **Example 13 centres each Uhrig pulse on its time t_j.** Each pulse of
+  `uhrig_dd` ended at t_j, so every centre was half a pulse early and the
+  sequence was not symmetric about its middle.
 
 - **A classical function's `submit()` takes `pulse.Bits` as the list it is.**
   `decode.submit(pulse.Bits([m]))` was refused with "pass a list" where the
