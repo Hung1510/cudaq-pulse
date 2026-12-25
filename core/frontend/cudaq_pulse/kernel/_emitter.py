@@ -76,7 +76,6 @@ from .ir_builder import (
     ParameterExpression,
     PythonIRBuilder,
     Selection,
-    SymbolicValueError,
     UndecidableComparison,
     _UndecidableComparisons,
     contains_answer,
@@ -1026,28 +1025,16 @@ def _sync_lines(fname: str, call_args: list[Any]) -> list[IRValue]:
             for i, item in enumerate(value):
                 add(item, f"{where}[{i}]")
         else:
-            message = f"{fname}(): {where} must be a line, got {_describe(value)}"
-            if value.__class__ is IRValue and value.vtype == "tone":
-                message += f"; pass the lines, not their tones, as in {fname}(d, r)"
-            raise CompilationError(message, code="wrong_argument")
+            from ._emit_errors import sync_error
+
+            raise sync_error(fname, value, where)
 
     for i, value in enumerate(call_args):
         add(value, f"argument {i + 1}")
-    if not lines:
-        raise CompilationError(
-            f"{fname}() got no lines; it aligns one or more lines, as in {fname}(d, r)",
-            code="wrong_argument",
-        )
-    if len({id(v) for v in lines}) != len(lines):
-        places: dict[int, int] = {}
-        for place, line in enumerate(lines, 1):
-            first = places.setdefault(id(line), place)
-            if first != place:
-                raise CompilationError(
-                    f"{fname}(): lines {first} and {place} are the same line; a line is in "
-                    "step with itself, so pass it once",
-                    code="wrong_argument",
-                )
+    if not lines or len({id(v) for v in lines}) != len(lines):
+        from ._emit_errors import sync_error
+
+        raise sync_error(fname, lines)
     return lines
 
 
@@ -1112,17 +1099,10 @@ def _sample_envelope(
             from ._emit_errors import envelope_number
 
             number = envelope_number(value, t * scale)
-        if number.imag != 0.0:
-            raise CompilationError(
-                f"custom(): the envelope returned {number} at t={t * scale}; complex envelopes "
-                "are not supported yet, so return real values",
-                code="invalid_waveform",
-            )
-        if not math.isfinite(number.real):
-            raise CompilationError(
-                f"custom(): the envelope returned {number.real} at t={t * scale}",
-                code="invalid_waveform",
-            )
+        if number.imag != 0.0 or not math.isfinite(number.real):
+            from ._emit_errors import envelope_value
+
+            raise envelope_value(number, t * scale)
         samples.append(number.real)
     return samples
 
@@ -1428,6 +1408,11 @@ class _Tones(Mapping[tuple[int, int], IRValue]):
         if tone is not None:
             lines.share(tone)
             return tone.cells[0].value
+        if getattr(self._emitter.b, "_arm_lines", None) is not None:
+            # Taken first in an arm, or again after one, as a line is fetched.
+            from ._arm_lines import first_take
+
+            first_take(self._emitter, held.key, key, "line.tones")
         value: IRValue
         # A qudit with a carrier per transition (quantum_systems._carriers.
         # Carriers): the tone says which it is of.
@@ -1441,7 +1426,12 @@ class _Tones(Mapping[tuple[int, int], IRValue]):
         # Made once for the whole program, like a line: a rolled loop body
         # that makes one is unrolled.
         self._emitter._acquired[0] += 1
+        made = value.vid
         lines.add(key, (value,))
+        if getattr(self._emitter.b, "_arm_lines", None) is not None:
+            from ._arm_lines import adopted
+
+            return adopted(self._emitter, lines.held[key], made)
         return value
 
     def _missing(self, transition: Any) -> str:
@@ -1530,30 +1520,22 @@ def _parameter_names(value: Any) -> list[str]:
 
 # ``iter(value)`` for a ``for`` loop, with a kernel-specific error.
 def _iterate(value: Any) -> Any:
-    if isinstance(value, IRValue):
-        message = (
-            f"cannot iterate over a pulse {value.vtype} value; for loops "
-            "in pulse kernels run over Python values known at compile time"
-        )
-        if value.vtype in _LINE_TYPES:
-            message += "; a line is one value, and its tone is line.tone"
-        raise CompilationError(message, code="unsupported_construct")
-    if is_symbolic(value):
-        if value.__class__ is _Choice:
-            raise CompilationError(f"cannot iterate over {value.origin}", code="runtime_value")
-        names = _parameter_names(value)
-        raise SymbolicValueError(
-            f"cannot iterate over kernel parameter {', '.join(map(repr, names))}",
-            tuple(names),
-            "a for loop over it",
-        )
-    try:
-        return iter(value)
-    except TypeError:
-        raise CompilationError(
-            f"cannot iterate over {type(value).__name__} in a pulse kernel",
-            code="wrong_argument",
-        ) from None
+    if not isinstance(value, IRValue) and not is_symbolic(value):
+        try:
+            return iter(value)
+        except TypeError:
+            pass
+    from ._emit_errors import not_iterable
+
+    raise not_iterable(value) from None
+
+
+# kernel/_arm_lines.Rejoin for an if whose arms took a line or a tone
+# first, made where the if's names or list places first need it.
+def _rejoin(lines: Any, kept: Any, rejoin: Any) -> Any:
+    from ._arm_lines import Rejoin
+
+    return rejoin or Rejoin(lines, kept)
 
 
 # The current value of *value*'s channel, or *value* if it has none.
@@ -1784,20 +1766,9 @@ class PulseIREmitter:
         try:
             return self._loop(prog, 0, -1, len(prog.instrs), -1)
         except _UndefinedLocalError as e:
-            if e.message:
-                error = CompilationError(e.message, code="unassigned_name")
-            else:
-                error = CompilationError(
-                    f"{e.name!r} is used before it is assigned",
-                    code="unassigned_name",
-                    fix="assign it on every path that reaches this line (an if on a value "
-                    "known while tracing takes only one arm)",
-                )
-            # The private error's attributes, but the fix just given.
-            fix = error.fix
-            error.__dict__.update(e.__dict__)
-            error.fix = fix
-            raise error from None
+            from ._emit_errors import unassigned
+
+            raise unassigned(e) from None
 
     # ── Interpreter loop ─────────────────────────────────────────────
 
@@ -2609,7 +2580,7 @@ class PulseIREmitter:
                             continue
                     # lines.restore_container, inline for lists, dicts and sets.
                     if isinstance(obj, list):
-                        obj[:] = copy
+                        list.__setitem__(obj, slice(None), copy)
                         n = len(copy)
                         if (
                             n > 8
@@ -2690,6 +2661,9 @@ class PulseIREmitter:
             # and each other name that holds the same pair, with that name.
             named: dict[_Chan, str] = {}
             twins: list[tuple[str, str]] = []
+            # Names and list places on a tone first taken in an arm.
+            rejoin: Any = None
+            arm = builder._arm_lines
             for name in sorted({*then_locals, *else_locals}):
                 a = then_locals.get(name, _MISSING)
                 b = else_locals.get(name, _MISSING)
@@ -2716,6 +2690,10 @@ class PulseIREmitter:
                             lines.join_name(
                                 name, a, b, then_held, journal, named, twins, merged, results
                             )
+                    elif arm and (rejoin := _rejoin(lines, arm, rejoin)).name(
+                        name, a, b, merged, twins, results
+                    ):
+                        continue
                     elif a.vtype == b.vtype and a.vtype not in ("qref", "waveform"):
                         if chan is not None and b.chan is not None:
                             # One line each arm fetched as its own?
@@ -2724,10 +2702,10 @@ class PulseIREmitter:
                             if fetched_in_both(name, chan, b.chan, merged):
                                 continue
                         # Two lines, or values of no channel.
-                        results.append((name, a, b))
                         if a.vtype in LINEAR_TYPES:
                             # Rolled loops look at their rounds (_round_joins).
                             lines.differ = True
+                        results.append((name, a, b))
                     else:
                         from ._conditions import bits_chosen
 
@@ -2832,6 +2810,10 @@ class PulseIREmitter:
                         old = obj[key[1]] if entry is None else entry[2]
                     a = then_new.get(key, old)
                     b = else_new.get(key, old)
+                    if arm:
+                        a, b = (rejoin := _rejoin(lines, arm, rejoin)).place(
+                            obj, key[1], a, b, listed
+                        )
                     if a is b:
                         continue
                     if (id(a), id(b)) in carrying:
@@ -2895,6 +2877,8 @@ class PulseIREmitter:
                     carried[(id(a), id(b))] = out
                     obj[i] = out
                 else:
+                    # Another place on the pair takes this result (Rejoin.place).
+                    carried.setdefault((id(a), id(b)), out)
                     listed.append((obj, i, a, b, out))
             if twins:
                 # Names that hold one line on both paths take its one result.
@@ -2948,6 +2932,8 @@ class PulseIREmitter:
                 from ._arm_lines import fetch_again
 
                 fetch_again(self, merged)
+                if arm and (results or rejoin):
+                    _rejoin(lines, arm, rejoin).held_again(merged, results)
         finally:
             value.name = ""
             lines.journal = outer
@@ -3125,21 +3111,9 @@ class PulseIREmitter:
                     slots = None
                     break
         if slots is None:
-            from ._conditions import filtered
+            from ._emit_errors import arm_changed_a_container
 
-            if header >= 0 and filtered(self, containers):
-                raise CompilationError(
-                    "a comprehension or generator expression cannot filter on a condition "
-                    "known only when the program runs: which items it has would be decided "
-                    "as the program runs; loop with a for statement and branch with an if "
-                    "statement in its body instead",
-                    code="runtime_value",
-                )
-            raise CompilationError(
-                "a measurement-conditioned branch may only change list entries that "
-                "hold lines or tones",
-                code="runtime_value",
-            )
+            raise arm_changed_a_container(self, header, containers)
         return dict(self.locals), slots, copies
 
     # Return the jump target, or -1 when a rolled iteration completes.
@@ -3198,7 +3172,7 @@ class PulseIREmitter:
                 del self.locals[n]
         saved_locals = dict(self.locals)
         containers = [
-            (v, list(v) if isinstance(v, list) else dict(v))
+            (v, list.copy(v) if isinstance(v, list) else dict(v))
             for v in saved_locals.values()
             if isinstance(v, (list, dict))
         ]
@@ -3405,6 +3379,11 @@ class PulseIREmitter:
                 originals.setdefault(id(h), [None, None])[cell.index] = before
             else:
                 aliases.append((cell, alias))
+                old = saved_locals.get(alias)
+                if old is not before and old.__class__ is IRValue and old.chan is cell:
+                    # The name entered on an old value of the channel: it
+                    # enters with the channel's.
+                    saved_locals[alias] = before
         if delta or slot_changes:
             names = sorted(delta)
             order: list[Any] = (
@@ -4331,6 +4310,11 @@ class PulseIREmitter:
                 from ._round_period import traced_round_period
 
                 return traced_round_period(self, call_args)
+            if fname in ("line.tone", "line.tones"):
+                # A tone first taken in an arm, taken before a kept loop.
+                from ._arm_lines import taken_before
+
+                return taken_before(self, fname, call_args[0])
             if fname in ("get_move_line", "move"):
                 # kernel/_moves.py traces them.
                 from ._moves import traced
@@ -4550,7 +4534,7 @@ class PulseIREmitter:
             for i, value in enumerate(copy):
                 obj[i] = value
         elif isinstance(obj, list):
-            obj[:] = copy
+            list.__setitem__(obj, slice(None), copy)
             self._track_slots(obj, 0)
         elif isinstance(obj, (dict, set)):
             obj.clear()
@@ -4638,6 +4622,8 @@ def _slot_changes(
                 return None
             continue
         if obj.__class__ is not list:
+            from ._kept_slots import _subclass_slot_changes
+
             if not _subclass_slot_changes(obj, copy, changes):
                 return None
             continue
@@ -4654,23 +4640,6 @@ def _slot_changes(
                 return None
             changes.append((obj, i, new))
     return changes
-
-
-# ``_slot_changes`` of a list subclass, read as it iterates, once: False
-# for any change but a linear value replaced.
-def _subclass_slot_changes(obj: list[Any], copy: list[Any], changes: list[Any]) -> bool:
-    for i, (new, old) in enumerate(zip(obj, copy, strict=False)):
-        if new is old:
-            continue
-        if not (
-            isinstance(new, IRValue)
-            and isinstance(old, IRValue)
-            and new.vtype == old.vtype
-            and new.vtype in LINEAR_TYPES
-        ):
-            return False
-        changes.append((obj, i, new))
-    return True
 
 
 # The names a rolled loop body left on an old value of a channel, and
@@ -4782,7 +4751,8 @@ def _contents(obj: Any) -> Any:
         return dict(obj)
     if isinstance(obj, set):
         return set(obj)
-    return list(obj)
+    # (A list subclass's places, as list's own methods read them.)
+    return list.copy(obj) if isinstance(obj, list) else list(obj)
 
 
 # Whether the container *obj* holds what its *copy* does: the same

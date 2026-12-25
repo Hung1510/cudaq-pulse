@@ -13,6 +13,48 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Added
 
+- **`QuantumSystem.gate(name)`: a stored gate bound to a Python name.**
+  `x = device.gate("x")` returns a handle for the gate, and a kernel
+  that calls `x(q, amplitude=a)` runs the definition `x` as
+  `call("x", q, amplitude=a)` does. The handle keeps only the name: a compile
+  checks it against the system the kernel compiles for, so one handle serves
+  every recalibrated copy of the system, and a system without the definition
+  is refused at compile time; errors name the line that calls the gate.
+  `device.gate("nope")` raises `NotFoundError` listing the system's
+  definitions. Handles compare equal by name, pickle, and
+  work from a global, a closure or a kernel argument; editors and type
+  checkers see a defined name. `call("name", ...)` is unchanged.
+- **A definition kernel takes int lengths and fetches coupling lines.** A
+  kernel kept in `mlir_definitions` may take a length as an `int` parameter
+  whose default is the length it is written at (`width: int = 40`): a call
+  that leaves the length out runs the definition at it, as a Python default
+  does, and one that gives another length runs the definition timed for
+  it; either way the length is named after the call as other values are.
+  The definition keeps the defaults (`pulse.length_defaults`). A length the
+  kernel computes from its lengths (with `+`, `-` and `*`) that a call
+  makes negative for a wait, or below 1 cycle for a waveform, is refused
+  naming the line of the call. A definition kernel compiles against its
+  system's control system, so `get_coupling_line` of a `Qudit` parameter
+  works; the call that binds the qudits checks the lines. A length with no
+  default, or one written as a float, is refused with a fix.
+- **Docs and examples call stored gates by name.** The calibration database
+  tutorials, the calibrations guide and the flux CZ examples bind each gate
+  with `device.gate(...)` and call it; source kernels take names of their own
+  (`square_x` kept as `"x"`). The flux CZ of `transmon_surface17` is written
+  as a kernel, and the examples and the flux CZ tutorial show that it runs
+  the same schedule, and gives the same simulated state, as the library's
+  `transmon_surface17_flux_cz()`.
+- **The docs site has a sitemap, a description on every page and link
+  previews.** `sitemap.xml` lists every page a reader can search; each page
+  states in one sentence what it does, as its `<meta name="description">`
+  and its `og:description`, with a preview image and canonical link; the
+  landing page describes the software as schema.org JSON-LD; `llms.txt`
+  indexes the docs for language models; and `docs/_extra/` is where a
+  search engine's site-verification file goes. Pages kept only at an old
+  address are marked `noindex`. "Measure and React" is now "Measure and
+  React: Active Qubit Reset" and "Idle Replacement: Echoing a Readout's
+  Crosstalk" is now "Idle Replacement: Dynamical Decoupling of a Readout's
+  Crosstalk"; links to their old headings still arrive.
 - **Three tutorials: composed control hardware, loops of many rounds, and
   coupling lines on a controller.** "Compose Your Control Hardware from
   Parts" derives a control system from `pulse.electronics` parts and compiles
@@ -2343,6 +2385,16 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
 
 ### Changed
 
+- **The docs and examples write every program as a kernel.** The four
+  calibration-database tutorials, the calibrations guide and the flux CZ
+  examples call the device's gates from a `@pulse.kernel` with `call`, and
+  recalibrate a gate by giving the system a new gate kernel; no page has a
+  reader type Pulse MLIR into a Python string. `pulse.load` is shown in one
+  place, "Loading a scheduled function" of the compilation guide, for a
+  program another compiler hands you, read from its file; that section now
+  also documents `rebind_definitions`. The scheduling guide prints a stated
+  period from `program.mlir()`, and `examples/12_error_detection.py` shows
+  the errors the compiler gives for kernels with mistakes.
 - **A kernel over runtime qudits lowers a kept loop in the time and memory
   of a few rounds on a control system of several controllers.** Which
   controller plays a line depends on the qudits a call binds, so each call is
@@ -2446,6 +2498,11 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   once, and the buffer for the changes to each link's request order is
   reused from round to round instead of made anew. Schedules are
   unchanged.
+- **Example 30 asserts the differences between its control systems.** A
+  reset with 400 ns of feedback is 300 ns longer than one with 100 ns and
+  leaves less population in 0, a controller per feedline gives the row of
+  one controller, the idle error grows with the round, and the refusal
+  without a reference clock names `reference_clock_ghz` (#1297).
 - **A line first fetched in an arm of an if and fetched again after the
   if is fetched before the if.** `get_drive_line`, `get_readout_line`,
   `get_coupling_line`, `get_move_line`, a named line, or a `call` that
@@ -3771,6 +3828,54 @@ release's `## [X.Y.Z] - Unreleased`, in the pull request that makes it.
   so its pulses barely moved it. It now takes the 0-1 and 1-2 frequencies
   as arguments and drives a pi pulse at each. The example simulates it and
   checks that the qudit ends in level 2.
+- **A classical function's `submit()` takes `pulse.Bits` as the list it is.**
+  `decode.submit(pulse.Bits([m]))` was refused with "pass a list" where the
+  parameter is `pulse.Bits` or another list of no stated length, though one
+  of a stated length took it. A list or tuple of any subclass now compiles
+  as the plain list does, and the error for a value that is no list names a
+  measurement as "measurement", not by the tracer's name (#1267).
+- **A coupling line both arms of a measured `if` fetch compiles.** Where each
+  arm fetched one coupling line as its own and bound one name to it, the
+  name, or a fetch of the line again, after the `if` stopped the trace with
+  `AssertionError: no fetch of ('0_1', 'get_coupling_line') in the log`: the
+  line is now fetched again after the `if` as a qudit's line is, and the
+  program schedules as one that fetches the line before the `if` (#1310).
+- **`pulse.load` refuses a module nested too deep instead of crashing.**
+  Text nested 5,000 levels deep ended the process with a segmentation
+  fault, since MLIR's parser recurses once per level, and so did a type
+  such as `tuple<` nested as deep. Text is now parsed on a stack deep
+  enough for any nesting a text of its length can hold, reserved as
+  address space so that only the stack a parse reaches is used, and the
+  module is then measured without recursion: regions nested deeper than
+  256, or attributes, types or locations nested deeper than 1,024 levels,
+  are refused with `CompilationError`, nesting built of aliases
+  (`#a1 = [#a0]`) included. So is an affine map or integer set
+  (`affine_map`, `affine_set`), or a memref, whose layout is one, in what
+  the loaded program keeps, which a pulse program never uses and which MLIR
+  prints with recursion as deep as its expression; an error in a load names
+  the operation it is on without printing it. Bytecode is parsed on such a stack too, since it holds some
+  attributes as their text, and is measured before it is verified: the
+  verifier's dominance check cost the square of the depth, 12 s for
+  bytecode 20,000 levels deep, and a bytecode module nested too deep is now
+  refused before it is verified. A refused module is taken apart without
+  recursion. Modules within the bounds load as before.
+
+- **A tone first taken in an arm of a measured if keeps its changes after
+  the if.** A coupling line's tone (`c.tone`) or a drive line's tone of
+  another transition (`d.tones[(1, 2)]`) that a kernel first took inside
+  an arm was made there and dropped when the if ended: a later
+  `c.tone` made a second tone at phase 0, so a pulse after the if, or in
+  a later round of a loop, lost the arm's phase or frequency change,
+  while the same kernel with `t = c.tone` before the if kept it.
+  `pulse.load` also refused the compiled program, whose coupling line had
+  two tones. The tone is now made once, before the outermost if around
+  that take, and each if yields it, as when the kernel takes it before
+  the if: the two forms give the same program, schedule and simulation,
+  in both arms, under `not`, in nested ifs, and in kept and written-out
+  loops, where a loop whose arm first takes the tone stays kept.
+  Two arms that each bind a name to the tone now hold one tone, so a
+  change in one arm is carried after the if rather than refused.
+
 - **Names a loop body rebinds compile kept as they compile written out.**
   Four shapes failed kept, or at the default `unroll_threshold`, while
   the same program written out compiled:
