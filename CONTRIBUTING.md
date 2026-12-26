@@ -1276,7 +1276,9 @@ Add `--repository testpypi` for TestPyPI.
    tests the wheels and the sdist, publishes them as a GitHub pre-release and,
    with index publishing enabled, uploads the wheels to TestPyPI.
 3. Date the version's section, `## [0.1.0] - YYYY-MM-DD`, add the pull
-   requests merged since the release candidate to it, and update `version`
+   requests merged since the release candidate to it (`python
+   tools/release-notes.py draft --since v0.1.0rc1`: without `--since`, the
+   draft starts from the last final release), and update `version`
    and `date-released` in `CITATION.cff` in a pull request to `main`. After
    the tag, a pull request adds the next release's section,
    `## [X.Y.Z] - Unreleased`.

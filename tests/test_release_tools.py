@@ -336,6 +336,15 @@ def test_the_draft_lists_merged_pull_requests_by_group_without_bots():
     assert "No pull requests merged" in tool.draft(_PULLS[6:], "v0.1.0", since)
 
 
+def test_the_draft_lists_a_pull_request_on_two_pages_once():
+    # A pull request updated while the pages are read moves to an earlier
+    # page and can be read twice.
+    tool = _load("release-notes")
+    since = tool.datetime.fromisoformat(_SINCE)
+    assert tool.draft(_PULLS + _PULLS[:2], "v0.1.0", since) == _DRAFT
+    assert [pull["number"] for pull in tool.merged_since(_PULLS[:1] * 3, since)] == [12]
+
+
 def test_the_draft_command_reads_from_the_last_release_tag(monkeypatch, capsys):
     tool = _load("release-notes")
     asked = []

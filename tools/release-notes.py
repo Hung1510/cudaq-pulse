@@ -104,15 +104,16 @@ def group(pull: dict) -> str:
 
 
 def merged_since(pulls: list[dict], since: datetime) -> list[dict]:
-    """The pull requests merged after ``since``, oldest first, bots left out."""
-    found = [
-        pull
+    """The pull requests merged after ``since``, oldest first, bots left out,
+    each once: one updated while the pages are read can be on two pages."""
+    found = {
+        pull["number"]: pull
         for pull in pulls
         if pull.get("merged_at")
         and datetime.fromisoformat(pull["merged_at"].replace("Z", "+00:00")) > since
         and not is_bot(pull)
-    ]
-    return sorted(found, key=lambda pull: (pull["merged_at"], pull["number"]))
+    }
+    return sorted(found.values(), key=lambda pull: (pull["merged_at"], pull["number"]))
 
 
 def draft(pulls: list[dict], tag: str, since: datetime) -> str:
