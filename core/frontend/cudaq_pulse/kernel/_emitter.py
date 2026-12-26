@@ -1047,17 +1047,10 @@ def _sample_envelope(
     duration: Any, envelope: Any, rate: tuple[int, int] | None = None
 ) -> list[float]:
     scale = 1.0
-    if isinstance(envelope, str):
-        raise CompilationError(
-            f"custom(): got the name {envelope!r}; pass a callable f(t) that returns "
-            "the envelope at t clock cycles, or the samples to custom_samples()",
-            code="wrong_argument",
-        )
-    if not callable(envelope):
-        raise CompilationError(
-            f"custom(): argument 2 must be a callable f(t), got {_describe(envelope)}",
-            code="wrong_argument",
-        )
+    if isinstance(envelope, str) or not callable(envelope):
+        from ._emit_errors import envelope_refused
+
+        raise envelope_refused(envelope)
     if is_symbolic(duration):
         raise CompilationError(
             "custom(): the duration must be known while tracing, since the envelope "
@@ -1071,21 +1064,25 @@ def _sample_envelope(
             f"custom(): the duration must be an int number of clock cycles, got {duration!r}",
             code="invalid_duration",
         ) from None
+    given = envelope
     if rate is not None:
         from ._durations import at_rate
 
         count, scale, envelope = at_rate(count, rate, envelope)
     if count > MAX_CUSTOM_SAMPLES:
-        raise CompilationError(
-            f"custom(): a duration of {count} clock cycles is over the limit of "
-            f"{MAX_CUSTOM_SAMPLES}, one sample per cycle; split the envelope into "
-            "consecutive drives of at most that length",
-            code="limit_exceeded",
-        )
+        from ._emit_errors import too_many_samples
+
+        raise too_many_samples(count)
     samples = []
     for k in range(count):
         t = k + 0.5
-        value = envelope(t)
+        try:
+            value = envelope(t)
+        except Exception as error:
+            from ._emit_errors import envelope_raised
+
+            envelope_raised(given, t * scale, error)
+            raise
         if is_symbolic(value):
             raise CompilationError(
                 "custom(): the envelope returned a value that depends on a kernel "
@@ -1093,23 +1090,18 @@ def _sample_envelope(
                 "wf_scale(custom(duration, f), amplitude)",
                 code="invalid_waveform",
             )
-        try:
+        # Only a float is read here; anything else, a NumPy complex included,
+        # goes through complex() in envelope_number, so no imaginary part is lost.
+        if isinstance(value, float):
             number: complex = value.__float__()
-        except (AttributeError, TypeError, ValueError):
+        else:
             from ._emit_errors import envelope_number
 
             number = envelope_number(value, t * scale)
-        if number.imag != 0.0:
-            raise CompilationError(
-                f"custom(): the envelope returned {number} at t={t * scale}; complex envelopes "
-                "are not supported yet, so return real values",
-                code="invalid_waveform",
-            )
-        if not math.isfinite(number.real):
-            raise CompilationError(
-                f"custom(): the envelope returned {number.real} at t={t * scale}",
-                code="invalid_waveform",
-            )
+        if number.imag != 0.0 or not math.isfinite(number.real):
+            from ._emit_errors import envelope_value
+
+            raise envelope_value(number, t * scale)
         samples.append(number.real)
     return samples
 
@@ -2587,7 +2579,7 @@ class PulseIREmitter:
                             continue
                     # lines.restore_container, inline for lists, dicts and sets.
                     if isinstance(obj, list):
-                        obj[:] = copy
+                        list.__setitem__(obj, slice(None), copy)
                         n = len(copy)
                         if (
                             n > 8
@@ -3118,21 +3110,9 @@ class PulseIREmitter:
                     slots = None
                     break
         if slots is None:
-            from ._conditions import filtered
+            from ._emit_errors import arm_changed_a_container
 
-            if header >= 0 and filtered(self, containers):
-                raise CompilationError(
-                    "a comprehension or generator expression cannot filter on a condition "
-                    "known only when the program runs: which items it has would be decided "
-                    "as the program runs; loop with a for statement and branch with an if "
-                    "statement in its body instead",
-                    code="runtime_value",
-                )
-            raise CompilationError(
-                "a measurement-conditioned branch may only change list entries that "
-                "hold lines or tones",
-                code="runtime_value",
-            )
+            raise arm_changed_a_container(self, header, containers)
         return dict(self.locals), slots, copies
 
     # Return the jump target, or -1 when a rolled iteration completes.
@@ -3191,7 +3171,7 @@ class PulseIREmitter:
                 del self.locals[n]
         saved_locals = dict(self.locals)
         containers = [
-            (v, list(v) if isinstance(v, list) else dict(v))
+            (v, list.copy(v) if isinstance(v, list) else dict(v))
             for v in saved_locals.values()
             if isinstance(v, (list, dict))
         ]
@@ -3398,6 +3378,11 @@ class PulseIREmitter:
                 originals.setdefault(id(h), [None, None])[cell.index] = before
             else:
                 aliases.append((cell, alias))
+                old = saved_locals.get(alias)
+                if old is not before and old.__class__ is IRValue and old.chan is cell:
+                    # The name entered on an old value of the channel: it
+                    # enters with the channel's.
+                    saved_locals[alias] = before
         if delta or slot_changes:
             names = sorted(delta)
             order: list[Any] = (
@@ -4548,7 +4533,7 @@ class PulseIREmitter:
             for i, value in enumerate(copy):
                 obj[i] = value
         elif isinstance(obj, list):
-            obj[:] = copy
+            list.__setitem__(obj, slice(None), copy)
             self._track_slots(obj, 0)
         elif isinstance(obj, (dict, set)):
             obj.clear()
@@ -4636,6 +4621,8 @@ def _slot_changes(
                 return None
             continue
         if obj.__class__ is not list:
+            from ._kept_slots import _subclass_slot_changes
+
             if not _subclass_slot_changes(obj, copy, changes):
                 return None
             continue
@@ -4652,23 +4639,6 @@ def _slot_changes(
                 return None
             changes.append((obj, i, new))
     return changes
-
-
-# ``_slot_changes`` of a list subclass, read as it iterates, once: False
-# for any change but a linear value replaced.
-def _subclass_slot_changes(obj: list[Any], copy: list[Any], changes: list[Any]) -> bool:
-    for i, (new, old) in enumerate(zip(obj, copy, strict=False)):
-        if new is old:
-            continue
-        if not (
-            isinstance(new, IRValue)
-            and isinstance(old, IRValue)
-            and new.vtype == old.vtype
-            and new.vtype in LINEAR_TYPES
-        ):
-            return False
-        changes.append((obj, i, new))
-    return True
 
 
 # The names a rolled loop body left on an old value of a channel, and
@@ -4780,7 +4750,8 @@ def _contents(obj: Any) -> Any:
         return dict(obj)
     if isinstance(obj, set):
         return set(obj)
-    return list(obj)
+    # (A list subclass's places, as list's own methods read them.)
+    return list.copy(obj) if isinstance(obj, list) else list(obj)
 
 
 # Whether the container *obj* holds what its *copy* does: the same
@@ -4819,7 +4790,7 @@ def _bound(fn: Any, args: list[StackVal], kwargs: dict[str, StackVal]) -> inspec
     except TypeError as e:
         from ._emit_errors import bind_error
 
-        raise bind_error(fn, kwargs, e) from e
+        raise bind_error(hit, args, kwargs, e) from e
     bound.apply_defaults()
     return bound
 
